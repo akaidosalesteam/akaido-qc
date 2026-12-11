@@ -57,7 +57,7 @@ const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',
 const val=id=>(document.getElementById(id)||{value:''}).value.trim();
 const fmt=t=>{const d=new Date(t),n=new Date(),hm=pad(d.getHours(),2)+':'+pad(d.getMinutes(),2);return d.toDateString()===n.toDateString()?hm:(d.getMonth()+1)+'/'+d.getDate()+' '+hm};
 let S={view:'boot',role:null,email:'',em:'',mi:null,f:'all',modal:null,toast:'',busy:false};
-let M=[],C={};
+let M=[],C={},B={},U={};
 const tot=m=>m.from_no==null?0:m.to_no-m.from_no+1;
 function inRange(m,s){if(m.from_no==null)return false;const p=m.prefix.toUpperCase(),u=s.toUpperCase();if(!u.startsWith(p))return false;const r=u.slice(p.length);if(!/^\d+$/.test(r)||r.length!==m.digits)return false;const n=+r;return n>=m.from_no&&n<=m.to_no}
 const done=m=>Object.keys(C[m.id]||{}).filter(s=>inRange(m,s)).length;
@@ -69,8 +69,9 @@ async function load(){
  S.busy=true;render();
  try{
   const{data,error}=await sb.from('qc_models').select('*').order('created_at');if(error)throw error;M=data;
-  const cs=await all(()=>sb.from('qc_checks').select('id,model_id,serial,checked_at').order('id'));
-  C={};cs.forEach(r=>{(C[r.model_id]??={})[r.serial]=r.checked_at});
+  const cs=await all(()=>sb.from('qc_checks').select('id,model_id,serial,checked_at,checked_by').order('id'));
+  C={};B={};cs.forEach(r=>{(C[r.model_id]??={})[r.serial]=r.checked_at;B[r.model_id+'|'+r.serial]=r.checked_by});
+  if(S.role==='manager'){const u=await sb.from('qc_users').select('*');U={};(u.data||[]).forEach(r=>{U[r.user_id]=r.email||r.user_id.slice(0,8)})}
  }catch(e){S.busy=false;return say('读取失败：'+e.message)}
  S.busy=false;render();
 }
@@ -89,9 +90,9 @@ async function login(){
 }
 async function mark(m,serial){
  const c=C[m.id]||{};if(c[serial])return say(serial+' 已检查过（'+fmt(c[serial])+'）');
- const{data,error}=await sb.from('qc_checks').insert({model_id:m.id,serial}).select('checked_at').single();
+ const{data,error}=await sb.from('qc_checks').insert({model_id:m.id,serial}).select('checked_at,checked_by').single();
  if(error){if(error.code==='23505'){(C[m.id]??={})[serial]=new Date().toISOString();return say(serial+' 已被检查过')}return say('登记失败：'+error.message)}
- (C[m.id]??={})[serial]=data.checked_at;if(navigator.vibrate)navigator.vibrate(50);say(m.name+' · '+serial+' 已登记 ✓');
+ (C[m.id]??={})[serial]=data.checked_at;B[m.id+'|'+serial]=data.checked_by;if(navigator.vibrate)navigator.vibrate(50);say(m.name+' · '+serial+' 已登记 ✓');
 }
 function handle(raw){const r=find(raw);if(!r)return say('未找到 '+raw.trim()+'，请确认序列号');return mark(r.m,r.serial)}
 async function undo(m,serial){
@@ -114,6 +115,13 @@ async function saveModel(){
   if(error)return say(error.code==='23505'?'型号名称已存在':'保存失败：'+error.message);M.push(data);
  }
  S.modal=null;render();
+}
+function exportCsv(ms,name){
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['型号','序列号','状态','检查时间','检查人'].map(q).join(',')];
+ ms.forEach(m=>{const c=C[m.id]||{};sers(m).forEach(s=>{const t=c[s],w=B[m.id+'|'+s];rows.push([m.name,s,t?'已检查':'未检查',t?new Date(t).toLocaleString('sv'):'',t?(U[w]||''):''].map(q).join(','))})});
+ const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ const a=document.createElement('a');a.href=url;a.download=name+'_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ say('已导出 '+(rows.length-1)+' 行');
 }
 let sc=null,last='',lt=0;
 async function startCam(){
@@ -138,12 +146,12 @@ function render(){
    const T=M.reduce((s,m)=>s+tot(m),0),D=M.reduce((s,m)=>s+done(m),0);
    h+=`<div class="stats"><div class="st"><b>${T}</b><span>总数</span></div><div class="st g"><b>${D}</b><span>已检查</span></div><div class="st r"><b>${T-D}</b><span>未检查</span></div><div class="st"><b>${T?Math.round(D/T*100):0}%</b><span>进度</span></div></div>`;
    if(mgr)h+=`<button class="fab" data-a="new" aria-label="登记型号">+</button>`;
-   h+=`<div class="sub" style="margin-bottom:6px">${S.busy?'加载中…':M.length?'选择型号':'还没有型号'+(mgr?'，点右下角 + 登记':'，请联系 Manager 登记')}</div>`;
+   if(mgr)h+=`<button class="ghost" data-a="expall" style="width:100%;margin-bottom:10px">导出总表（CSV）</button>`;h+=`<div class="sub" style="margin-bottom:6px">${S.busy?'加载中…':M.length?'选择型号':'还没有型号'+(mgr?'，点右下角 + 登记':'，请联系 Manager 登记')}</div>`;
    M.forEach((m,i)=>{const t=tot(m),d=done(m);h+=`<div class="mc" data-a="open" data-i="${i}"><div class="h"><span>${esc(m.name)}</span><span>${t?d+' / '+t:'未设序列号'}</span></div><div class="bar"><i style="width:${t?d/t*100:0}%"></i></div>${t?`<div class="sub">${esc(m.prefix+pad(m.from_no,m.digits))} 至 ${esc(m.prefix+pad(m.to_no,m.digits))}</div>`:''}</div>`});
   }else{
    const m=M[S.mi],all=sers(m),d=done(m),c=C[m.id]||{};
    const L=all.filter(s=>S.f==='all'||(S.f==='todo'?!c[s]:!!c[s]));
-   h+=`<div class="top"><button class="ghost" data-a="home">← 返回</button>${mgr?'<button class="ghost" data-a="edit">编辑型号</button>':''}</div>
+   h+=`<div class="top"><button class="ghost" data-a="home">← 返回</button>${mgr?'<span><button class="ghost" data-a="expone">导出</button> <button class="ghost" data-a="edit">编辑型号</button></span>':''}</div>
    <div style="font-size:19px;font-weight:700">${esc(m.name)}</div><div class="sub">已检查 ${d} / ${all.length}</div><div class="bar"><i style="width:${all.length?d/all.length*100:0}%"></i></div>
    <div class="scan"><input id="sc" placeholder="扫码枪扫描或输入序列号，回车确认" autocomplete="off" autocapitalize="characters"><button data-a="cam" aria-label="摄像头扫码">📷</button></div>
    <div class="chips">${[['all','全部'],['todo','未检查'],['done','已检查']].map(([k,v])=>`<button class="${S.f===k?'':'ghost'}" data-a="f" data-k="${k}">${v}</button>`).join('')}</div>`;
@@ -168,6 +176,8 @@ document.addEventListener('click',async e=>{
  if(a==='login')return login();
  if(a==='logout'){await stopCam();await sb.auth.signOut();M=[];C={};S.role=null;S.view='login';S.modal=null}
  else if(a==='refresh')return load();
+ else if(a==='expall')return exportCsv(M,'QC总表');
+ else if(a==='expone')return exportCsv([m],'QC_'+m.name);
  else if(a==='open'){S.mi=+el.dataset.i;S.view='model';S.f='all'}
  else if(a==='home'){S.view='home'}
  else if(a==='f'){S.f=el.dataset.k}
