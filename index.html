@@ -5,8 +5,8 @@
 <title>AKAIDO QC 检查系统</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <style>
-:root{--bg:#eef0f3;--card:#fff;--tx:#161a20;--mu:#6b7480;--bd:#d9dde3;--ink:#1d2b3a;--ink2:#fff;--rb:#fbe3e0;--rl:#d93f33;--rt:#8f241b;--gb:#dcf2e1;--gl:#26994a;--gt:#14572a}
-@media(prefers-color-scheme:dark){:root{--bg:#12161b;--card:#1b2128;--tx:#eceff3;--mu:#97a1ad;--bd:#2c353f;--ink:#dfe7f0;--ink2:#12161b;--rb:#3a1b19;--rl:#e5594d;--rt:#ffb4ac;--gb:#173222;--gl:#3cbf68;--gt:#a6e8bd}}
+:root{--bg:#eef0f3;--card:#fff;--tx:#161a20;--mu:#6b7480;--bd:#d9dde3;--ink:#1d2b3a;--ink2:#fff;--rb:#fbe3e0;--rl:#d93f33;--rt:#8f241b;--gb:#dcf2e1;--gl:#26994a;--gt:#14572a;--yb:#fff1c2;--yl:#d9a000;--yt:#6b4a00}
+@media(prefers-color-scheme:dark){:root{--bg:#12161b;--card:#1b2128;--tx:#eceff3;--mu:#97a1ad;--bd:#2c353f;--ink:#dfe7f0;--ink2:#12161b;--rb:#3a1b19;--rl:#e5594d;--rt:#ffb4ac;--gb:#173222;--gl:#3cbf68;--gt:#a6e8bd;--yb:#3a3014;--yl:#e0b02a;--yt:#ffe08a}}
 *{box-sizing:border-box}[hidden]{display:none!important}
 html,body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,-apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
 #app{max-width:720px;margin:0 auto;padding:calc(14px + env(safe-area-inset-top,0px)) 12px calc(90px + env(safe-area-inset-bottom,0px))}
@@ -38,6 +38,14 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 .sheet label{display:block;font-size:13px;color:var(--mu);margin:10px 0 4px}
 .g2{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--ink2);padding:10px 16px;border-radius:10px;z-index:9;max-width:90%;text-align:center}
+.row .bt{display:flex;gap:6px;align-items:center}
+.row button.am{background:var(--yl);color:#1a1a1a}
+.row.fx{border-color:var(--yl);background:var(--yb);color:var(--yt)}
+.row.fx button{background:transparent;color:var(--yt);border:1px solid var(--yl);font-size:13px;padding:6px 10px}
+.rc{background:var(--yb);border:1px solid var(--yl);color:var(--yt);border-radius:10px;padding:12px;margin-bottom:8px}
+.rc.dn{background:var(--gb);border-color:var(--gl);color:var(--gt)}
+.rc .bt{display:flex;gap:8px;margin-top:10px}
+.rc button{background:var(--yl);color:#1a1a1a}.rc button.ghost{background:transparent;color:var(--yt);border:1px solid var(--yl)}
 .fab{position:fixed;right:max(18px,calc(50% - 342px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;padding:0;font-size:32px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:4}
 .login{max-width:360px;margin:12vh auto 0;text-align:center}.login input{margin-top:10px}.login button{display:block;width:100%;margin-top:12px;padding:14px}
 #camwrap{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:8;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -56,11 +64,12 @@ const pad=(n,d)=>String(n).padStart(d,'0');
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const val=id=>(document.getElementById(id)||{value:''}).value.trim();
 const fmt=t=>{const d=new Date(t),n=new Date(),hm=pad(d.getHours(),2)+':'+pad(d.getMinutes(),2);return d.toDateString()===n.toDateString()?hm:(d.getMonth()+1)+'/'+d.getDate()+' '+hm};
-let S={view:'boot',role:null,email:'',em:'',mi:null,f:'all',modal:null,toast:'',busy:false};
-let M=[],C={},B={},U={};
+let S={view:'boot',role:null,email:'',em:'',mi:null,f:'all',modal:null,toast:'',busy:false,rt:'open',uid:'',rep:null,norep:false};
+let M=[],C={},B={},U={},R=[],RO={};
 const tot=m=>m.from_no==null?0:m.to_no-m.from_no+1;
 function inRange(m,s){if(m.from_no==null)return false;const p=m.prefix.toUpperCase(),u=s.toUpperCase();if(!u.startsWith(p))return false;const r=u.slice(p.length);if(!/^\d+$/.test(r)||r.length!==m.digits)return false;const n=+r;return n>=m.from_no&&n<=m.to_no}
-const done=m=>Object.keys(C[m.id]||{}).filter(s=>inRange(m,s)).length;
+const nrep=m=>R.filter(r=>!r.fixed_at&&r.model_id===m.id&&inRange(m,r.serial)).length;
+const done=m=>{const st=new Set(Object.keys(C[m.id]||{}).filter(x=>inRange(m,x)));R.forEach(r=>{if(!r.fixed_at&&r.model_id===m.id&&inRange(m,r.serial))st.add(r.serial)});return st.size};
 const sers=m=>{const a=[];if(m.from_no!=null)for(let n=m.from_no;n<=m.to_no;n++)a.push(m.prefix+pad(n,m.digits));return a};
 function find(raw){const s=raw.trim().toUpperCase();for(const m of M){if(inRange(m,s))return{m,serial:m.prefix+s.slice(m.prefix.length)}}return null}
 async function all(q){let r=[],i=0;for(;;){const{data,error}=await q().range(i,i+999);if(error)throw error;r=r.concat(data);if(data.length<1000)return r;i+=1000}}
@@ -72,11 +81,13 @@ async function load(){
   const cs=await all(()=>sb.from('qc_checks').select('id,model_id,serial,checked_at,checked_by').order('id'));
   C={};B={};cs.forEach(r=>{(C[r.model_id]??={})[r.serial]=r.checked_at;B[r.model_id+'|'+r.serial]=r.checked_by});
   if(S.role==='manager'){const u=await sb.from('qc_users').select('*');U={};(u.data||[]).forEach(r=>{U[r.user_id]=r.email||r.user_id.slice(0,8)})}
+  try{R=await all(()=>sb.from('qc_repairs').select('*').order('reported_at').order('id'));S.norep=false}catch(e){R=[];S.norep=true}
+  rebuild();
  }catch(e){S.busy=false;return say('读取失败：'+e.message)}
  S.busy=false;render();
 }
 async function enter(session){
- S.email=session.user.email;
+ S.email=session.user.email;S.uid=session.user.id;
  const{data,error}=await sb.from('qc_users').select('role').eq('user_id',session.user.id).maybeSingle();
  if(error||!data){S.view='noaccess';return render()}
  S.role=data.role;S.view='home';await load();
@@ -89,7 +100,7 @@ async function login(){
  await enter(data.session);
 }
 async function mark(m,serial){
- const c=C[m.id]||{};if(c[serial])return say(serial+' 已检查过（'+fmt(c[serial])+'）');
+ if(RO[m.id+'|'+serial])return say(serial+' 需维修中，请在维修名单里按「维修完成」');const c=C[m.id]||{};if(c[serial])return say(serial+' 已检查过（'+fmt(c[serial])+'）');
  const{data,error}=await sb.from('qc_checks').insert({model_id:m.id,serial}).select('checked_at,checked_by').single();
  if(error){if(error.code==='23505'){(C[m.id]??={})[serial]=new Date().toISOString();return say(serial+' 已被检查过')}return say('登记失败：'+error.message)}
  (C[m.id]??={})[serial]=data.checked_at;B[m.id+'|'+serial]=data.checked_by;if(navigator.vibrate)navigator.vibrate(50);say(m.name+' · '+serial+' 已登记 ✓');
@@ -116,9 +127,33 @@ async function saveModel(){
  }
  S.modal=null;render();
 }
+function rebuild(){RO={};R.forEach(r=>{if(!r.fixed_at)RO[r.model_id+'|'+r.serial]=r})}
+async function saveRep(){
+ const{mid,serial}=S.rep,note=val('f-note');
+ const{data,error}=await sb.from('qc_repairs').insert({model_id:mid,serial,note}).select().single();
+ if(error)return say(error.code==='23505'?serial+' 已经在待维修名单里':'标记失败：'+error.message);
+ R.push(data);rebuild();S.modal=null;say(serial+' 已标记需维修');
+}
+async function unrep(id){
+ const r=R.find(x=>x.id===id);if(!r)return;
+ const{error}=await sb.from('qc_repairs').delete().eq('id',id);
+ if(error)return say('撤回失败：'+error.message);
+ R=R.filter(x=>x.id!==id);rebuild();say(r.serial+' 已撤回');
+}
+async function fixRepair(id){
+ const r=R.find(x=>x.id===id);if(!r)return;
+ if(!(C[r.model_id]||{})[r.serial]){
+  const{data,error}=await sb.from('qc_checks').insert({model_id:r.model_id,serial:r.serial}).select('checked_at,checked_by').single();
+  if(error&&error.code!=='23505')return say('登记失败：'+error.message);
+  (C[r.model_id]??={})[r.serial]=data?data.checked_at:new Date().toISOString();if(data)B[r.model_id+'|'+r.serial]=data.checked_by;
+ }
+ const{data:u,error:e2}=await sb.from('qc_repairs').update({fixed_by:S.uid,fixed_at:new Date().toISOString()}).eq('id',id).select().single();
+ if(e2)return say('更新失败：'+e2.message);
+ Object.assign(r,u);rebuild();say(r.serial+' 已维修，表格里已自动变绿 ✓');
+}
 function exportCsv(ms,name){
- const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['型号','序列号','状态','检查时间','检查人'].map(q).join(',')];
- ms.forEach(m=>{const c=C[m.id]||{};sers(m).forEach(s=>{const t=c[s],w=B[m.id+'|'+s];rows.push([m.name,s,t?'已检查':'未检查',t?new Date(t).toLocaleString('sv'):'',t?(U[w]||''):''].map(q).join(','))})});
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['型号','序列号','状态','检查时间','检查人','维修原因','维修完成时间'].map(q).join(',')];
+ ms.forEach(m=>{const c=C[m.id]||{};sers(m).forEach(s=>{const t=c[s],w=B[m.id+'|'+s],y=RO[m.id+'|'+s],lr=R.filter(r=>r.model_id===m.id&&r.serial===s).sort((a,b)=>new Date(b.reported_at)-new Date(a.reported_at))[0];rows.push([m.name,s,y?'需维修':t?(lr?'已维修':'已检查'):'未检查',t?new Date(t).toLocaleString('sv'):'',t?(U[w]||''):'',lr?lr.note:'',lr&&lr.fixed_at?new Date(lr.fixed_at).toLocaleString('sv'):''].map(q).join(','))})});
  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download=name+'_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  say('已导出 '+(rows.length-1)+' 行');
@@ -142,24 +177,36 @@ function render(){
  }else{
   const mgr=S.role==='manager';
   h=`<div class="top"><h1>AKAIDO QC</h1><span><span class="badge">${mgr?'Manager':'检查员'}</span> <button class="ghost" data-a="refresh" style="padding:5px 10px">刷新</button> <button class="ghost" data-a="logout" style="padding:5px 10px">退出</button></span></div>`;
-  if(S.view==='home'){
+  if(S.view==='repairs'){
+   const op=S.rt==='open',L=R.filter(r=>op?!r.fixed_at:!!r.fixed_at).sort((a,b)=>new Date(op?b.reported_at:b.fixed_at)-new Date(op?a.reported_at:a.fixed_at));
+   const nm=id=>(M.find(x=>x.id===id)||{}).name||'',who=id=>U[id]||(id===S.uid?'我':'');
+   h+=`<div class="top"><button class="ghost" data-a="home">← 返回</button></div><div style="font-size:19px;font-weight:700">维修名单</div><div class="chips" style="margin-top:10px"><button class="${op?'':'ghost'}" data-a="rt" data-k="open">待维修</button><button class="${op?'ghost':''}" data-a="rt" data-k="done">已完成</button></div>`;
+   if(op)h+='<p class="sub">按「维修完成」后，表格里对应的机器会自动变绿，不用再回去按「已检查」。</p>';
+   if(!L.length)h+='<p class="sub">'+(op?'没有待维修的机器':'还没有维修完成的记录')+'</p>';
+   L.forEach(r=>{const mine=mgr||r.reported_by===S.uid;
+    h+=`<div class="rc ${op?'':'dn'}"><div class="n">${esc(nm(r.model_id))} · ${esc(r.serial)}</div><div class="sub" style="color:inherit">${r.note?esc(r.note)+'<br>':''}标记 ${fmt(r.reported_at)}${who(r.reported_by)?' · '+esc(who(r.reported_by)):''}${r.fixed_at?'<br>维修完成 '+fmt(r.fixed_at)+(who(r.fixed_by)?' · '+esc(who(r.fixed_by)):''):''}</div>${op?`<div class="bt"><button data-a="fix" data-id="${r.id}">维修完成 ✓</button>${mine?`<button class="ghost" data-a="unrepl" data-id="${r.id}">撤回</button>`:''}</div>`:''}</div>`});
+  }else if(S.view==='home'){
    const T=M.reduce((s,m)=>s+tot(m),0),D=M.reduce((s,m)=>s+done(m),0);
    h+=`<div class="stats"><div class="st"><b>${T}</b><span>总数</span></div><div class="st g"><b>${D}</b><span>已检查</span></div><div class="st r"><b>${T-D}</b><span>未检查</span></div><div class="st"><b>${T?Math.round(D/T*100):0}%</b><span>进度</span></div></div>`;
    if(mgr)h+=`<button class="fab" data-a="new" aria-label="登记型号">+</button>`;
-   if(mgr)h+=`<button class="ghost" data-a="expall" style="width:100%;margin-bottom:10px">导出总表（CSV）</button>`;h+=`<div class="sub" style="margin-bottom:6px">${S.busy?'加载中…':M.length?'选择型号':'还没有型号'+(mgr?'，点右下角 + 登记':'，请联系 Manager 登记')}</div>`;
-   M.forEach((m,i)=>{const t=tot(m),d=done(m);h+=`<div class="mc" data-a="open" data-i="${i}"><div class="h"><span>${esc(m.name)}</span><span>${t?d+' / '+t:'未设序列号'}</span></div><div class="bar"><i style="width:${t?d/t*100:0}%"></i></div>${t?`<div class="sub">${esc(m.prefix+pad(m.from_no,m.digits))} 至 ${esc(m.prefix+pad(m.to_no,m.digits))}</div>`:''}</div>`});
+   if(mgr)h+=`<button class="ghost" data-a="expall" style="width:100%;margin-bottom:10px">导出总表（CSV）</button>`;{const n=R.filter(r=>!r.fixed_at).length;h+=`<div class="rc" data-a="reps" style="cursor:pointer;display:flex;justify-content:space-between${n?'':';opacity:.7'}"><b>待维修</b><span>${n} 台 ›</span></div>`;if(S.norep)h+='<p class="sub">维修功能还没启用：请先在 Supabase 运行新增的 SQL。</p>'}h+=`<div class="sub" style="margin-bottom:6px">${S.busy?'加载中…':M.length?'选择型号':'还没有型号'+(mgr?'，点右下角 + 登记':'，请联系 Manager 登记')}</div>`;
+   M.forEach((m,i)=>{const t=tot(m),d=done(m);h+=`<div class="mc" data-a="open" data-i="${i}"><div class="h"><span>${esc(m.name)}</span><span>${t?d+' / '+t:'未设序列号'}</span></div><div class="bar"><i style="width:${t?d/t*100:0}%"></i></div>${t?`<div class="sub">${esc(m.prefix+pad(m.from_no,m.digits))} 至 ${esc(m.prefix+pad(m.to_no,m.digits))}${nrep(m)?' · 待维修 '+nrep(m):''}</div>`:''}</div>`});
   }else{
    const m=M[S.mi],all=sers(m),d=done(m),c=C[m.id]||{};
-   const L=all.filter(s=>S.f==='all'||(S.f==='todo'?!c[s]:!!c[s]));
+   const stt=s=>RO[m.id+'|'+s]?'y':c[s]?'g':'r';
+   const L=all.filter(s=>S.f==='all'||stt(s)===({todo:'r',done:'g',fix:'y'})[S.f]);
    h+=`<div class="top"><button class="ghost" data-a="home">← 返回</button>${mgr?'<span><button class="ghost" data-a="expone">导出</button> <button class="ghost" data-a="edit">编辑型号</button></span>':''}</div>
-   <div style="font-size:19px;font-weight:700">${esc(m.name)}</div><div class="sub">已检查 ${d} / ${all.length}</div><div class="bar"><i style="width:${all.length?d/all.length*100:0}%"></i></div>
+   <div style="font-size:19px;font-weight:700">${esc(m.name)}</div><div class="sub">已检查 ${d} / ${all.length}${nrep(m)?' · 待维修 '+nrep(m):''}</div><div class="bar"><i style="width:${all.length?d/all.length*100:0}%"></i></div>
    <div class="scan"><input id="sc" placeholder="扫码枪扫描或输入序列号，回车确认" autocomplete="off" autocapitalize="characters"><button data-a="cam" aria-label="摄像头扫码">📷</button></div>
-   <div class="chips">${[['all','全部'],['todo','未检查'],['done','已检查']].map(([k,v])=>`<button class="${S.f===k?'':'ghost'}" data-a="f" data-k="${k}">${v}</button>`).join('')}</div>`;
+   <div class="chips">${[['all','全部'],['todo','未检查'],['done','已检查'],['fix','需维修']].map(([k,v])=>`<button class="${S.f===k?'':'ghost'}" data-a="f" data-k="${k}">${v}</button>`).join('')}</div>`;
    if(!all.length)h+=`<p class="sub">这个型号还没有序列号范围。${mgr?'点右上角“编辑型号”填写。':'请联系 Manager 设置。'}</p>`;
-   L.forEach(s=>{const t=c[s];h+=`<div class="row ${t?'ok':''}"><div class="n">${esc(s)}${t?`<small>已检查 ${fmt(t)}</small>`:''}</div>${t?(mgr?`<button data-a="undo" data-s="${esc(s)}">撤销</button>`:'<span>✓</span>'):`<button data-a="chk" data-s="${esc(s)}">已检查</button>`}</div>`});
+   L.forEach(s=>{const y=RO[m.id+'|'+s],t=c[s],e=esc(s),mine=y&&(mgr||y.reported_by===S.uid);
+    if(y)h+=`<div class="row fx"><div class="n">${e}<small>需维修${y.note?'：'+esc(y.note):''}</small></div><div class="bt"><span>🔧</span>${mine?`<button data-a="unrep" data-s="${e}">撤回</button>`:''}</div></div>`;
+    else if(t)h+=`<div class="row ok"><div class="n">${e}<small>已检查 ${fmt(t)}</small></div><div class="bt"><button data-a="rep" data-s="${e}">需维修</button>${mgr?`<button data-a="undo" data-s="${e}">撤销</button>`:''}</div></div>`;
+    else h+=`<div class="row"><div class="n">${e}</div><div class="bt"><button data-a="chk" data-s="${e}">已检查</button><button class="am" data-a="rep" data-s="${e}">需维修</button></div></div>`});
   }
  }
- if(S.modal){const e=S.modal==='edit',m=e?M[S.mi]:{name:'',prefix:'',from_no:'',to_no:'',digits:4};
+ if(S.modal==='repair'){const mm=M.find(x=>x.id===S.rep.mid)||{name:''};h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>标记需维修</h1><div class="sub">${esc(mm.name)} · ${esc(S.rep.serial)}</div><label>问题说明（可不填）</label><input id="f-note" placeholder="例如：外壳破裂、不通电" autocomplete="off"><div style="display:flex;gap:8px;margin-top:14px"><button class="ghost" data-a="cancel" style="flex:1">取消</button><button data-a="saverep" style="flex:1">确认需维修</button></div></div></div>`}else if(S.modal){const e=S.modal==='edit',m=e?M[S.mi]:{name:'',prefix:'',from_no:'',to_no:'',digits:4};
   h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>${e?'编辑型号':'登记型号'}</h1>
   <label>型号名称（必填）</label><input id="f-name" value="${esc(m.name)}">
   <label>序列号前缀（可稍后再填）</label><input id="f-pre" value="${esc(m.prefix)}" placeholder="例如 SN9026-">
@@ -178,6 +225,13 @@ document.addEventListener('click',async e=>{
  else if(a==='refresh')return load();
  else if(a==='expall')return exportCsv(M,'QC总表');
  else if(a==='expone')return exportCsv([m],'QC_'+m.name);
+ else if(a==='reps'){S.view='repairs';S.rt='open'}
+ else if(a==='rt'){S.rt=el.dataset.k}
+ else if(a==='rep'){S.modal='repair';S.rep={mid:m.id,serial:el.dataset.s}}
+ else if(a==='saverep')return saveRep();
+ else if(a==='fix')return fixRepair(el.dataset.id);
+ else if(a==='unrepl')return unrep(el.dataset.id);
+ else if(a==='unrep'){const y=RO[m.id+'|'+el.dataset.s];return y?unrep(y.id):null}
  else if(a==='open'){S.mi=+el.dataset.i;S.view='model';S.f='all'}
  else if(a==='home'){S.view='home'}
  else if(a==='f'){S.f=el.dataset.k}
