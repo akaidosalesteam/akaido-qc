@@ -50,6 +50,17 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 .rsec{margin-top:18px}.rsec .row{min-height:44px}
 @media print{:root{--bg:#fff;--card:#fff;--tx:#161a20;--mu:#6b7480;--bd:#d9dde3;--ink:#1d2b3a;--ink2:#fff;--rb:#fbe3e0;--rl:#d93f33;--rt:#8f241b;--gb:#dcf2e1;--gl:#26994a;--gt:#14572a}
 *{-webkit-print-color-adjust:exact;print-color-adjust:exact}.noprint,.fab,.toast{display:none!important}.rsec+.rsec{break-before:page}.row{break-inside:avoid}#app{padding:0}}
+.pb{height:8px;border-radius:5px;background:rgba(128,128,128,.25);overflow:hidden;margin-top:8px}
+.pb i{display:block;height:100%;background:var(--gl);border-radius:5px;box-shadow:0 0 8px var(--gl);animation:glow 1.6s ease-in-out infinite}
+.pb.dn i{animation:none;box-shadow:none}
+@keyframes glow{0%,100%{box-shadow:0 0 3px var(--gl);opacity:.85}50%{box-shadow:0 0 12px var(--gl);opacity:1}}
+.pbt{font-size:12px;margin-top:3px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.sq{aspect-ratio:1;background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px;display:flex;flex-direction:column;cursor:pointer;overflow:hidden}
+.sq .t{font-weight:700;font-size:14px;line-height:1.25;word-break:break-all}
+.sq .s{font-size:11px;color:var(--mu);margin-top:3px}
+.sq .ln{height:7px;border-radius:4px;background:var(--bd);margin-top:7px}.sq .bt2{margin-top:auto}
+.ph{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.ph img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:8px}
 .fab{position:fixed;right:max(18px,calc(50% - 342px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;padding:0;font-size:32px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:4}
 .login{max-width:360px;margin:12vh auto 0;text-align:center}.login input{margin-top:10px}.login button{display:block;width:100%;margin-top:12px;padding:14px}
 #camwrap{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:8;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -70,7 +81,13 @@ const val=id=>(document.getElementById(id)||{value:''}).value.trim();
 const fmt=t=>new Date(t).toLocaleString('sv').slice(0,16);
 const nameOf=id=>N[id]||'未知用户';
 const mo=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1,2)};
-let S={view:'boot',role:null,email:'',em:'',mi:null,f:'all',modal:null,toast:'',busy:false,rt:'open',uid:'',rep:null,norep:false,sel:{},rm:'',ed:false};
+const ST={open:['待维修',25],working:['维修中',50],review:['待确认',75],done:['已完成',100]};
+const ago=t=>{const x=Math.max(0,(Date.now()-new Date(t))/1000);if(x<60)return'刚刚';if(x<3600)return Math.floor(x/60)+' 分钟前';if(x<86400)return Math.floor(x/3600)+' 小时前';return Math.floor(x/86400)+' 天前'};
+const pbar=r=>{const k=r.status||'open',v=ST[k]||ST.open;return `<div class="pb${k==='done'?' dn':''}"><i style="width:${v[1]}%"></i></div><div class="pbt">${v[0]}</div>`};
+const mn=id=>(M.find(x=>x.id===id)||{}).name||'';
+const sq=r=>`<div class="sq" data-a="tk" data-id="${r.id}"><div class="t">${esc(mn(r.model_id))}<br>${esc(r.serial)}</div><div class="s">${esc(nameOf(r.reported_by))} · ${ago(r.reported_at)}</div><div class="s">${fmt(r.reported_at)}</div><div class="ln"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:55%"></div><div class="bt2">${pbar(r)}</div></div>`;
+const nameCard=()=>{const n0=N[S.uid];return n0&&!S.ed?`<div class="nm">你好，<b>${esc(n0)}</b> <button class="ghost" data-a="ename" style="padding:3px 10px;font-size:12px">修改名字</button></div>`:`<div class="nm"><div class="sub" style="margin:0 0 6px">${n0?'修改名字':'请输入你的名字（不填会显示为「未知用户」）'}</div><div class="scan" style="margin:0"><input id="f-myname" value="${esc(n0||'')}" maxlength="30" placeholder="例如：Ahmad" autocomplete="off"><button data-a="savename" style="font-size:14px">保存</button></div></div>`};
+let S={view:'boot',role:null,email:'',em:'',mi:null,f:'all',modal:null,toast:'',busy:false,rt:'open',uid:'',rep:null,norep:false,sel:{},rm:'',ed:false,rtab:'open',tid:null,imgs:null};
 let M=[],C={},B={},U={},R=[],RO={},N={};
 const tot=m=>m.from_no==null?0:m.to_no-m.from_no+1;
 function inRange(m,s){if(m.from_no==null)return false;const p=m.prefix.toUpperCase(),u=s.toUpperCase();if(!u.startsWith(p))return false;const r=u.slice(p.length);if(!/^\d+$/.test(r)||r.length!==m.digits)return false;const n=+r;return n>=m.from_no&&n<=m.to_no}
@@ -97,7 +114,7 @@ async function enter(session){
  S.email=session.user.email;S.uid=session.user.id;
  const{data,error}=await sb.from('qc_users').select('role').eq('user_id',session.user.id).maybeSingle();
  if(error||!data){S.view='noaccess';return render()}
- S.role=data.role;S.view='home';await load();
+ S.role=data.role;S.view=data.role==='repairman'?'rhome':'home';await load();
 }
 async function login(){
  const e=val('em'),p=document.getElementById('pw')?document.getElementById('pw').value:'';
@@ -107,7 +124,7 @@ async function login(){
  await enter(data.session);
 }
 async function mark(m,serial){
- if(RO[m.id+'|'+serial])return say(serial+' 需维修中，请在维修名单里按「维修完成」');const c=C[m.id]||{};if(c[serial])return say(serial+' 已检查过（'+fmt(c[serial])+' · '+nameOf(B[m.id+'|'+serial])+'）');
+ if(RO[m.id+'|'+serial])return say(serial+' 需维修中，修好并经检查员确认后才会变绿');const c=C[m.id]||{};if(c[serial])return say(serial+' 已检查过（'+fmt(c[serial])+' · '+nameOf(B[m.id+'|'+serial])+'）');
  const{data,error}=await sb.from('qc_checks').insert({model_id:m.id,serial}).select('checked_at,checked_by').single();
  if(error){if(error.code==='23505'){(C[m.id]??={})[serial]=new Date().toISOString();return say(serial+' 已被检查过')}return say('登记失败：'+error.message)}
  (C[m.id]??={})[serial]=data.checked_at;B[m.id+'|'+serial]=data.checked_by;if(navigator.vibrate)navigator.vibrate(50);say(m.name+' · '+serial+' 已登记 ✓');
@@ -142,18 +159,39 @@ async function saveName(){
  if(error)return say('保存失败：'+error.message+'（如果提示找不到函数，请先运行新增的 SQL）');
  if(n)N[S.uid]=n;else delete N[S.uid];S.ed=false;say(n?'名字已保存':'已清除名字，将显示为未知用户');
 }
+async function pullRepairs(){try{R=await all(()=>sb.from('qc_repairs').select('*').order('reported_at').order('id'));rebuild()}catch(e){}}
+async function setStatus(id,patch,from,msg){
+ const r=R.find(x=>x.id===id);if(!r)return;
+ const{data,error}=await sb.from('qc_repairs').update(patch).eq('id',id).eq('status',from).select().maybeSingle();
+ if(error)return say('操作失败：'+error.message);
+ if(!data){await pullRepairs();return say('操作没有成功（状态已变化或没有权限），已刷新')}
+ Object.assign(r,data);rebuild();say(msg);
+}
+async function openTicket(id){
+ const r=R.find(x=>x.id===id);if(!r)return;
+ S.modal='ticket';S.tid=id;S.imgs=(r.photos&&r.photos.length)?null:[];render();
+ if(S.imgs===null){const{data}=await sb.storage.from('qc-repairs').createSignedUrls(r.photos,3600);S.imgs=(data||[]).map(x=>x.signedUrl).filter(Boolean);if(S.modal==='ticket'&&S.tid===id)render()}
+}
 function rebuild(){RO={};R.forEach(r=>{if(!r.fixed_at)RO[r.model_id+'|'+r.serial]=r})}
+function shrink(f){return new Promise((ok,no)=>{const im=new Image(),u=URL.createObjectURL(f);im.onload=()=>{const k=Math.min(1,1280/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext('2d').drawImage(im,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(x=>x?ok(x):no(new Error('压缩失败')),'image/jpeg',.72)};im.onerror=()=>no(new Error('无法读取图片'));im.src=u})}
 async function saveRep(){
- const{mid,serial}=S.rep,note=val('f-note');
- const{data,error}=await sb.from('qc_repairs').insert({model_id:mid,serial,note}).select().single();
+ const{mid,serial}=S.rep,note=val('f-note'),pf=document.getElementById('f-photo'),fl=[...(pf&&pf.files||[])].slice(0,3),id=crypto.randomUUID(),paths=[];
+ S.modal=null;if(fl.length)say('正在上传照片…');
+ for(let i=0;i<fl.length;i++){
+  try{const blob=await shrink(fl[i]),path=id+'/'+(i+1)+'.jpg';
+   const{error}=await sb.storage.from('qc-repairs').upload(path,blob,{contentType:'image/jpeg'});
+   if(error)return say('上传照片失败：'+error.message);paths.push(path)}
+  catch(e){return say('照片处理失败：'+e.message)}
+ }
+ const{data,error}=await sb.from('qc_repairs').insert({id,model_id:mid,serial,note,photos:paths}).select().single();
  if(error)return say(error.code==='23505'?serial+' 已经在待维修名单里':'标记失败：'+error.message);
- R.push(data);rebuild();S.modal=null;say(serial+' 已标记需维修');
+ R.push(data);rebuild();say(serial+' 已标记需维修');
 }
 async function unrep(id){
  const r=R.find(x=>x.id===id);if(!r)return;
  const{error}=await sb.from('qc_repairs').delete().eq('id',id);
  if(error)return say('撤回失败：'+error.message);
- R=R.filter(x=>x.id!==id);rebuild();say(r.serial+' 已撤回');
+ R=R.filter(x=>x.id!==id);rebuild();S.modal=null;say(r.serial+' 已撤回');
 }
 async function fixRepair(id){
  const r=R.find(x=>x.id===id);if(!r)return;
@@ -162,13 +200,13 @@ async function fixRepair(id){
   if(error&&error.code!=='23505')return say('登记失败：'+error.message);
   (C[r.model_id]??={})[r.serial]=data?data.checked_at:new Date().toISOString();if(data)B[r.model_id+'|'+r.serial]=data.checked_by;
  }
- const{data:u,error:e2}=await sb.from('qc_repairs').update({fixed_by:S.uid,fixed_at:new Date().toISOString()}).eq('id',id).select().single();
+ const{data:u,error:e2}=await sb.from('qc_repairs').update({status:'done',fixed_by:S.uid,fixed_at:new Date().toISOString()}).eq('id',id).eq('status','review').select().single();
  if(e2)return say('更新失败：'+e2.message);
- Object.assign(r,u);rebuild();say(r.serial+' 已维修，表格里已自动变绿 ✓');
+ Object.assign(r,u);rebuild();S.modal=null;say(r.serial+' 已确认修好，表格里已自动变绿 ✓');
 }
 function exportCsv(ms,name){
  const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['型号','序列号','状态','检查时间','检查人','维修原因','维修完成时间'].map(q).join(',')];
- ms.forEach(m=>{const c=C[m.id]||{};sers(m).forEach(s=>{const t=c[s],w=B[m.id+'|'+s],y=RO[m.id+'|'+s],lr=R.filter(r=>r.model_id===m.id&&r.serial===s).sort((a,b)=>new Date(b.reported_at)-new Date(a.reported_at))[0];rows.push([m.name,s,y?'需维修':t?(lr?'已维修':'已检查'):'未检查',t?new Date(t).toLocaleString('sv'):'',t?nameOf(w):'',lr?lr.note:'',lr&&lr.fixed_at?new Date(lr.fixed_at).toLocaleString('sv'):''].map(q).join(','))})});
+ ms.forEach(m=>{const c=C[m.id]||{};sers(m).forEach(s=>{const t=c[s],w=B[m.id+'|'+s],y=RO[m.id+'|'+s],lr=R.filter(r=>r.model_id===m.id&&r.serial===s).sort((a,b)=>new Date(b.reported_at)-new Date(a.reported_at))[0];rows.push([m.name,s,y?ST[y.status||'open'][0]:t?(lr?'已维修':'已检查'):'未检查',t?new Date(t).toLocaleString('sv'):'',t?nameOf(w):'',lr?lr.note:'',lr&&lr.fixed_at?new Date(lr.fixed_at).toLocaleString('sv'):''].map(q).join(','))})});
  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download=name+'_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  say('已导出 '+(rows.length-1)+' 行');
@@ -191,8 +229,15 @@ function render(){
   h=`<div class="login"><h1>没有权限</h1><p class="sub">${esc(S.email)} 还没有被指定为检查员或 Manager，请联系管理员。</p><button class="ghost" data-a="logout">退出</button></div>`;
  }else{
   const mgr=S.role==='manager';
-  h=`<div class="top noprint"><h1>AKAIDO QC</h1><span><span class="badge">${mgr?'Manager':'检查员'}</span> <button class="ghost" data-a="refresh" style="padding:5px 10px">刷新</button> <button class="ghost" data-a="logout" style="padding:5px 10px">退出</button></span></div>`;
-  if(S.view==='rptv'){
+  h=`<div class="top noprint"><h1>AKAIDO QC</h1><span><span class="badge">${S.role==='repairman'?'维修员':mgr?'Manager':'检查员'}</span> <button class="ghost" data-a="refresh" style="padding:5px 10px">刷新</button> <button class="ghost" data-a="logout" style="padding:5px 10px">退出</button></span></div>`;
+  if(S.view==='rhome'){
+   const tb=r=>(r.status||'open')==='open'?'open':(r.status==='done'?'done':'work');
+   const tab=S.rtab||'open',L=R.filter(r=>tb(r)===tab).sort((a,b)=>tab==='done'?new Date(b.fixed_at)-new Date(a.fixed_at):new Date(a.reported_at)-new Date(b.reported_at));
+   h+=nameCard()+`<div class="chips">${[['open','待维修'],['work','处理中'],['done','已完成']].map(([k,v])=>`<button class="${tab===k?'':'ghost'}" data-a="rtab" data-k="${k}">${v} ${R.filter(r=>tb(r)===k).length}</button>`).join('')}</div>`;
+   if(S.norep)h+='<p class="sub">维修功能还没启用：请先在 Supabase 运行新增的 SQL。</p>';
+   if(!L.length)h+='<p class="sub">这里没有维修单</p>';
+   h+='<div class="grid2">'+L.map(sq).join('')+'</div>';
+  }else if(S.view==='rptv'){
    const[yy,mm]=S.rm.split('-').map(Number),t0=new Date(yy,mm-1,1),t1=new Date(yy,mm,1),ms=M.filter(x=>S.sel[x.id]);
    h+=`<div class="top noprint"><button class="ghost" data-a="rpt">← 返回</button><button data-a="print">打印 / 存成 PDF</button></div><div style="font-size:19px;font-weight:700">${yy} 年 ${mm} 月检查报告</div><div class="sub">生成时间 ${fmt(new Date())}</div>`;
    ms.forEach(m=>{
@@ -212,10 +257,9 @@ function render(){
    const op=S.rt==='open',L=R.filter(r=>op?!r.fixed_at:!!r.fixed_at).sort((a,b)=>new Date(op?b.reported_at:b.fixed_at)-new Date(op?a.reported_at:a.fixed_at));
    const nm=id=>(M.find(x=>x.id===id)||{}).name||'',who=id=>nameOf(id);
    h+=`<div class="top"><button class="ghost" data-a="home">← 返回</button></div><div style="font-size:19px;font-weight:700">维修名单</div><div class="chips" style="margin-top:10px"><button class="${op?'':'ghost'}" data-a="rt" data-k="open">待维修</button><button class="${op?'ghost':''}" data-a="rt" data-k="done">已完成</button></div>`;
-   if(op)h+='<p class="sub">按「维修完成」后，表格里对应的机器会自动变绿，不用再回去按「已检查」。</p>';
+   if(op)h+='<p class="sub">维修员维修完毕后，请点进维修单按「确认已修好」，表格里对应的机器才会变绿。</p>';
    if(!L.length)h+='<p class="sub">'+(op?'没有待维修的机器':'还没有维修完成的记录')+'</p>';
-   L.forEach(r=>{const mine=mgr||r.reported_by===S.uid;
-    h+=`<div class="rc ${op?'':'dn'}"><div class="n">${esc(nm(r.model_id))} · ${esc(r.serial)}</div><div class="sub" style="color:inherit">${r.note?esc(r.note)+'<br>':''}标记 ${fmt(r.reported_at)}${who(r.reported_by)?' · '+esc(who(r.reported_by)):''}${r.fixed_at?'<br>维修完成 '+fmt(r.fixed_at)+(who(r.fixed_by)?' · '+esc(who(r.fixed_by)):''):''}</div>${op?`<div class="bt"><button data-a="fix" data-id="${r.id}">维修完成 ✓</button>${mine?`<button class="ghost" data-a="unrepl" data-id="${r.id}">撤回</button>`:''}</div>`:''}</div>`});
+   L.forEach(r=>{h+=`<div class="rc ${op?'':'dn'}" data-a="tk" data-id="${r.id}" style="cursor:pointer"><div class="n">${esc(nm(r.model_id))} · ${esc(r.serial)}</div><div class="sub" style="color:inherit">${r.note?esc(r.note)+'<br>':''}提交 ${esc(who(r.reported_by))} · ${fmt(r.reported_at)}（${ago(r.reported_at)}）${r.fixed_at?'<br>确认修好 '+fmt(r.fixed_at)+' · '+esc(who(r.fixed_by)):''}</div>${pbar(r)}</div>`});
   }else if(S.view==='home'){
    {const n0=N[S.uid];h+=n0&&!S.ed?`<div class="nm">你好，<b>${esc(n0)}</b> <button class="ghost" data-a="ename" style="padding:3px 10px;font-size:12px">修改名字</button></div>`:`<div class="nm"><div class="sub" style="margin:0 0 6px">${n0?'修改名字':'请输入你的名字（不填会显示为「未知用户」）'}</div><div class="scan" style="margin:0"><input id="f-myname" value="${esc(n0||'')}" maxlength="30" placeholder="例如：Ahmad" autocomplete="off"><button data-a="savename" style="font-size:14px">保存</button></div></div>`}
    const T=M.reduce((s,m)=>s+tot(m),0),D=M.reduce((s,m)=>s+done(m),0);
@@ -233,12 +277,27 @@ function render(){
    <div class="chips">${[['all','全部'],['todo','未检查'],['done','已检查'],['fix','需维修']].map(([k,v])=>`<button class="${S.f===k?'':'ghost'}" data-a="f" data-k="${k}">${v}</button>`).join('')}</div>`;
    if(!all.length)h+=`<p class="sub">这个型号还没有序列号范围。${mgr?'点右上角“编辑型号”填写。':'请联系 Manager 设置。'}</p>`;
    L.forEach(s=>{const y=RO[m.id+'|'+s],t=c[s],e=esc(s),mine=y&&(mgr||y.reported_by===S.uid);
-    if(y)h+=`<div class="row fx"><div class="n">${e}<small>需维修${y.note?'：'+esc(y.note):''}</small></div><div class="bt"><span>🔧</span>${mine?`<button data-a="unrep" data-s="${e}">撤回</button>`:''}</div></div>`;
+    if(y)h+=`<div class="row fx"><div class="n">${e}<small>${ST[y.status||'open'][0]}${y.note?'：'+esc(y.note):''}</small></div><div class="bt"><span>🔧</span>${mine&&(y.status||'open')==='open'?`<button data-a="unrep" data-s="${e}">撤回</button>`:''}</div></div>`;
     else if(t)h+=`<div class="row ok"><div class="n">${e}<small>已检查 ${fmt(t)} · ${esc(nameOf(B[m.id+'|'+s]))}</small></div><div class="bt"><button data-a="rep" data-s="${e}">需维修</button>${B[m.id+'|'+s]===S.uid?`<button data-a="undo" data-s="${e}">撤销</button>`:''}</div></div>`;
     else h+=`<div class="row"><div class="n">${e}</div><div class="bt"><button data-a="chk" data-s="${e}">已检查</button><button class="am" data-a="rep" data-s="${e}">需维修</button></div></div>`});
   }
  }
- if(S.modal==='repair'){const mm=M.find(x=>x.id===S.rep.mid)||{name:''};h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>标记需维修</h1><div class="sub">${esc(mm.name)} · ${esc(S.rep.serial)}</div><label>问题说明（可不填）</label><input id="f-note" placeholder="例如：外壳破裂、不通电" autocomplete="off"><div style="display:flex;gap:8px;margin-top:14px"><button class="ghost" data-a="cancel" style="flex:1">取消</button><button data-a="saverep" style="flex:1">确认需维修</button></div></div></div>`}else if(S.modal){const e=S.modal==='edit',m=e?M[S.mi]:{name:'',prefix:'',from_no:'',to_no:'',digits:4};
+ if(S.modal==='repair'){const mm=M.find(x=>x.id===S.rep.mid)||{name:''};h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>标记需维修</h1><div class="sub">${esc(mm.name)} · ${esc(S.rep.serial)}</div><label>问题说明（可不填）</label><input id="f-note" placeholder="例如：外壳破裂、不通电" autocomplete="off"><label>照片（可不传，最多 3 张）</label><input id="f-photo" type="file" accept="image/*" multiple><div style="display:flex;gap:8px;margin-top:14px"><button class="ghost" data-a="cancel" style="flex:1">取消</button><button data-a="saverep" style="flex:1">确认需维修</button></div></div></div>`}else if(S.modal==='ticket'){
+  const r=R.find(x=>x.id===S.tid),mg=S.role==='manager';
+  if(r){const st=r.status||'open',mine=mg||r.reported_by===S.uid;let bt='';
+   if(S.role==='repairman'){
+    if(st==='open')bt='<button data-a="tstart" style="flex:1">开始维修</button>';
+    else if(st==='working')bt='<button class="ghost" data-a="twd" style="flex:1">撤回</button><button data-a="tfin" style="flex:1">维修完毕</button>';
+    else if(st==='review')bt='<div class="sub" style="flex:1">已维修完毕，等待检查员确认</div>';
+   }else{
+    if(st==='open'&&mine)bt=`<button class="ghost" data-a="unrepl" data-id="${r.id}" style="flex:1">撤回维修单</button>`;
+    else if(st==='review'&&mine)bt='<button data-a="tconf" style="flex:1">确认已修好 ✓</button>';
+    else if(st==='working')bt='<div class="sub" style="flex:1">维修员维修中</div>';
+    else if(st==='review')bt='<div class="sub" style="flex:1">等待提交人确认</div>';
+   }
+   const ih=S.imgs===null?'<div class="sub">加载中…</div>':S.imgs.length?'<div class="ph">'+S.imgs.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a>`).join('')+'</div>':'<div class="sub">（没有照片）</div>';
+   h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop style="max-height:92vh;overflow:auto"><h1 style="font-size:19px">${esc(mn(r.model_id))} · ${esc(r.serial)}</h1>${pbar(r)}<div class="sub" style="margin-top:10px">提交：${esc(nameOf(r.reported_by))} · ${fmt(r.reported_at)}（${ago(r.reported_at)}）</div>${r.started_at?`<div class="sub">开始维修：${esc(nameOf(r.started_by))} · ${fmt(r.started_at)}</div>`:''}${r.done_at?`<div class="sub">维修完毕：${esc(nameOf(r.done_by))} · ${fmt(r.done_at)}</div>`:''}${r.fixed_at?`<div class="sub">确认修好：${esc(nameOf(r.fixed_by))} · ${fmt(r.fixed_at)}</div>`:''}<label>检查员备注</label><div>${r.note?esc(r.note):'（没有备注）'}</div><label>照片</label>${ih}<div style="display:flex;gap:8px;margin-top:16px;align-items:center">${bt}<button class="ghost" data-a="cancel" style="flex:1">关闭</button></div></div></div>`}
+ }else if(S.modal){const e=S.modal==='edit',m=e?M[S.mi]:{name:'',prefix:'',from_no:'',to_no:'',digits:4};
   h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>${e?'编辑型号':'登记型号'}</h1>
   <label>型号名称（必填）</label><input id="f-name" value="${esc(m.name)}">
   <label>序列号前缀（可稍后再填）</label><input id="f-pre" value="${esc(m.prefix)}" placeholder="例如 SN9026-">
@@ -271,6 +330,12 @@ document.addEventListener('click',async e=>{
  else if(a==='tall'){S.rm=val('rm')||S.rm;const al=M.every(x=>S.sel[x.id]);M.forEach(x=>{S.sel[x.id]=!al})}
  else if(a==='rgen'){S.rm=val('rm')||S.rm;if(!M.some(x=>S.sel[x.id]))return say('请先勾选型号');S.view='rptv'}
  else if(a==='print'){window.print();return}
+ else if(a==='tk')return openTicket(el.dataset.id);
+ else if(a==='rtab'){S.rtab=el.dataset.k}
+ else if(a==='tstart')return setStatus(S.tid,{status:'working',started_by:S.uid,started_at:new Date().toISOString()},'open','已开始维修');
+ else if(a==='twd')return setStatus(S.tid,{status:'open',started_by:null,started_at:null},'working','已撤回，维修单回到待维修');
+ else if(a==='tfin')return setStatus(S.tid,{status:'review',done_by:S.uid,done_at:new Date().toISOString()},'working','维修完毕，等待检查员确认');
+ else if(a==='tconf')return fixRepair(S.tid);
  else if(a==='open'){S.mi=+el.dataset.i;S.view='model';S.f='all'}
  else if(a==='home'){S.view='home'}
  else if(a==='f'){S.f=el.dataset.k}
@@ -291,6 +356,7 @@ document.addEventListener('keydown',e=>{
  const s=e.target.value.trim();if(!s)return;
  handle(s);const i=document.getElementById('sc');if(i){i.value='';i.focus()}
 });
+setInterval(async()=>{if(!S.role||S.modal||document.hidden)return;if(document.activeElement&&document.activeElement.tagName==='INPUT')return;if(['rhome','repairs'].includes(S.view)){await pullRepairs();render()}},30000);
 sb.auth.getSession().then(({data})=>{if(data.session)enter(data.session);else{S.view='login';render()}});
 render();
 </script>
