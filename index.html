@@ -70,11 +70,23 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 .login{max-width:360px;margin:12vh auto 0;text-align:center}.login input{margin-top:10px}.login button{display:block;width:100%;margin-top:12px;padding:14px}
 #camwrap{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:8;display:flex;align-items:center;justify-content:center;padding:16px}
 .camin{width:100%;max-width:420px;text-align:center;color:#fff}.camin button{margin-top:14px}#reader{width:100%;background:#000}
+#okwrap{position:fixed;inset:0;z-index:10;background:rgba(255,255,255,.88);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);color:#161a20;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:16px;text-align:center}
+.okc{width:92px;height:92px;border-radius:50%;border:7px solid #d9dde3;border-top-color:#26994a;animation:spin .8s linear infinite}
+.ok1 .okc,.gk{animation:pop .35s ease-out;border:0;background:#26994a;display:flex;align-items:center;justify-content:center}
+.ok1 .okc::after,.gk::after{content:'';width:22%;height:45%;border:solid #fff;border-width:0 8px 8px 0;transform:translateY(-10%) rotate(45deg)}
+.gk{width:44px;height:44px;border-radius:50%;flex:none}.gk::after{border-width:0 4px 4px 0}
+.okb{display:flex;gap:12px;width:100%;max-width:340px}#okwrap button{flex:1;padding:13px;visibility:hidden}#okwrap.ok1 button{visibility:visible}#okwrap button.ghost{color:#161a20;border:1px solid #b9c0c9;background:#fff}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes pop{from{transform:scale(.5)}to{transform:scale(1)}}
+.pb i{position:relative;overflow:hidden;background:linear-gradient(180deg,#8ef0ac,#26994a 55%,#1b7a39)}
+.pb i::after{content:'';position:absolute;inset:0;background:linear-gradient(105deg,transparent 30%,rgba(255,255,255,.95) 50%,transparent 70%);transform:translateX(-100%);animation:shine 1.5s linear infinite}
+.pb.dn i::after{display:none}
+@keyframes shine{to{transform:translateX(100%)}}
 </style>
 </head>
 <body>
 <div id="app"></div>
-<div id="camwrap" hidden><div class="camin"><div id="reader"></div><div class="sub" style="color:#ccc">把条码放进框内，自动登记并继续扫描</div><button data-a="camx">关闭摄像头</button></div></div>
+<div id="okwrap" hidden><div class="okc"></div><div id="okt" style="font-size:17px;font-weight:700"></div><div class="okb"><button class="ghost" data-a="okx">返回</button><button data-a="oknext">继续扫码</button></div></div>
+<div id="camwrap" hidden><div class="camin"><div id="reader"></div><div class="sub" style="color:#ccc">把条码放进框内，扫到后自动登记并关闭摄像头</div><button data-a="camx">关闭摄像头</button></div></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
 <script>
@@ -92,7 +104,7 @@ const IC={t:'<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M1
 const SG=[['待维修','t'],['维修中','w'],['待确认','t'],['维修完毕','c']];
 const pbar=r=>{const k=r.status||'open',i=['open','working','review','done'].indexOf(k),v=ST[k]||ST.open;return `<div class="pb${k==='done'?' dn':''}"><i style="width:${v[1]}%"></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b><div class="ic">${SG.map((g,j)=>`<span class="${j===i?'on':j<i?'pa':''}">${IC[g[1]]}</span>`).join('')}</div></div><div class="sl">${SG.map((g,j)=>`<span class="${j===i?'on':''}">${g[0]}</span>`).join('')}</div>`};
 const mn=id=>(M.find(x=>x.id===id)||{}).name||'';
-const sq=r=>`<div class="sq" data-a="tk" data-id="${r.id}"><div class="t">${esc(mn(r.model_id))}<br>${esc(r.serial)}</div><div class="s">${esc(nameOf(r.reported_by))} · ${ago(r.reported_at)}</div><div class="s">${fmt(r.reported_at)}</div><div class="ln"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:55%"></div><div class="bt2">${pbar(r)}</div></div>`;
+const sq=r=>`<div class="sq" data-a="tk" data-id="${r.id}"><div class="t">${esc(mn(r.model_id))}<br>${esc(r.serial)}</div><div class="s">${esc(nameOf(r.reported_by))} · ${ago(r.reported_at)}</div><div class="s">${fmt(r.reported_at)}</div>${r.status==='done'?'<div class="gk" style="margin:auto auto 0"></div>':'<div class="ln"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:55%"></div>'}<div class="bt2">${pbar(r)}</div></div>`;
 const visR=r=>r.status!=='done'||!r.fixed_at||Date.now()-new Date(r.fixed_at)<3*864e5;
 const cntLine=()=>{const c={open:0,working:0,review:0,done:0};R.filter(visR).forEach(r=>{c[r.status||'open']++});return `<div class="sub" style="margin:6px 0 10px">待维修 ${c.open} · 维修中 ${c.working} · 待确认 ${c.review} · 已完成 ${c.done}</div>`};
 const nameCard=()=>{const n0=N[S.uid];return n0&&!S.ed?`<div class="nm">你好，<b>${esc(n0)}</b> <button class="ghost" data-a="ename" style="padding:3px 10px;font-size:12px">修改名字</button></div>`:`<div class="nm"><div class="sub" style="margin:0 0 6px">${n0?'修改名字':'请输入你的名字（不填会显示为「未知用户」）'}</div><div class="scan" style="margin:0"><input id="f-myname" value="${esc(n0||'')}" maxlength="30" placeholder="例如：Ahmad" autocomplete="off"><button data-a="savename" style="font-size:14px">保存</button></div></div>`};
@@ -137,7 +149,7 @@ async function mark(m,serial){
  if(RO[m.id+'|'+serial])return say(serial+' 需维修中，修好并经检查员确认后才会变绿');const c=C[m.id]||{};if(c[serial])return say(serial+' 已检查过（'+fmt(c[serial])+' · '+nameOf(B[m.id+'|'+serial])+'）');
  const{data,error}=await sb.from('qc_checks').insert({model_id:m.id,serial}).select('checked_at,checked_by').single();
  if(error){if(error.code==='23505'){(C[m.id]??={})[serial]=new Date().toISOString();return say(serial+' 已被检查过')}return say('登记失败：'+error.message)}
- (C[m.id]??={})[serial]=data.checked_at;B[m.id+'|'+serial]=data.checked_by;if(navigator.vibrate)navigator.vibrate(50);say(m.name+' · '+serial+' 已登记 ✓');
+ (C[m.id]??={})[serial]=data.checked_at;B[m.id+'|'+serial]=data.checked_by;if(navigator.vibrate)navigator.vibrate(50);say(m.name+' · '+serial+' 已登记 ✓');return true;
 }
 function handle(raw){const r=find(raw);if(!r)return say('未找到 '+raw.trim()+'，请确认序列号');return mark(r.m,r.serial)}
 async function undo(m,serial){
@@ -222,11 +234,20 @@ function exportCsv(ms,name){
  say('已导出 '+(rows.length-1)+' 行');
 }
 let sc=null,last='',lt=0;
+async function scanned(t){
+ const r=find(t);
+ if(!r||RO[r.m.id+'|'+r.serial]||(C[r.m.id]||{})[r.serial])return handle(t);
+ const w=document.getElementById('okwrap'),x=document.getElementById('okt');
+ w.className='';w.hidden=false;x.textContent='登记中…';stopCam();
+ try{const[ok]=await Promise.all([mark(r.m,r.serial),new Promise(f=>setTimeout(f,700))]);
+  if(ok){w.className='ok1';x.textContent=r.serial+' 已登记';S.toast='';render()}else w.hidden=true}
+ catch(e){w.hidden=true;say('登记失败，请检查网络后重试')}
+}
 async function startCam(){
  document.getElementById('camwrap').hidden=false;
  const F=Html5QrcodeSupportedFormats;
  sc=new Html5Qrcode('reader',{formatsToSupport:[F.CODE_128,F.CODE_39,F.CODE_93,F.EAN_13,F.EAN_8,F.UPC_A,F.ITF,F.CODABAR,F.QR_CODE],experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
- try{await sc.start({facingMode:'environment'},{fps:15,qrbox:(w,h)=>({width:Math.floor(w*.94),height:Math.floor(Math.min(h,w)*.45)}),videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}},t=>{const n=Date.now();if(t===last&&n-lt<3000)return;last=t;lt=n;handle(t)},()=>{});
+ try{await sc.start({facingMode:'environment'},{fps:15,qrbox:(w,h)=>({width:Math.floor(w*.94),height:Math.floor(Math.min(h,w)*.45)}),videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}},t=>{const n=Date.now();if(t===last&&n-lt<3000)return;last=t;lt=n;if(document.getElementById('okwrap').hidden)scanned(t)},()=>{});
   try{const z=sc.getRunningTrackCapabilities().zoom;if(z)await sc.applyVideoConstraints({advanced:[{zoom:Math.min(2,z.max)}]})}catch(e){}}
  catch(e){stopCam();say('无法打开摄像头：请允许摄像头权限，并使用 https 网址')}
 }
@@ -307,7 +328,7 @@ function render(){
     else if(st==='review')bt='<div class="sub" style="flex:1">等待提交人确认</div>';
    }
    const ih=S.imgs===null?'<div class="sub">加载中…</div>':S.imgs.length?'<div class="ph">'+S.imgs.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a>`).join('')+'</div>':'<div class="sub">（没有照片）</div>';
-   h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop style="max-height:92vh;overflow:auto"><h1 style="font-size:19px">${esc(mn(r.model_id))} · ${esc(r.serial)}</h1>${pbar(r)}<div class="sub" style="margin-top:10px">提交：${esc(nameOf(r.reported_by))} · ${fmt(r.reported_at)}（${ago(r.reported_at)}）</div>${r.started_at?`<div class="sub">开始维修：${esc(nameOf(r.started_by))} · ${fmt(r.started_at)}</div>`:''}${r.done_at?`<div class="sub">维修完毕：${esc(nameOf(r.done_by))} · ${fmt(r.done_at)}</div>`:''}${r.fixed_at?`<div class="sub">确认修好：${esc(nameOf(r.fixed_by))} · ${fmt(r.fixed_at)}</div>`:''}<label>检查员备注</label><div>${r.note?esc(r.note):'（没有备注）'}</div><label>照片</label>${ih}<div style="display:flex;gap:8px;margin-top:16px;align-items:center">${bt}<button class="ghost" data-a="cancel" style="flex:1">关闭</button></div></div></div>`}
+   h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop style="max-height:92vh;overflow:auto"><h1 style="font-size:19px">${esc(mn(r.model_id))} · ${esc(r.serial)}</h1>${pbar(r)}${r.status==='done'?'<div class="gk" style="float:right;margin:12px 4px 0 8px"></div>':''}<div class="sub" style="margin-top:10px">提交：${esc(nameOf(r.reported_by))} · ${fmt(r.reported_at)}（${ago(r.reported_at)}）</div>${r.started_at?`<div class="sub">开始维修：${esc(nameOf(r.started_by))} · ${fmt(r.started_at)}</div>`:''}${r.done_at?`<div class="sub">维修完毕：${esc(nameOf(r.done_by))} · ${fmt(r.done_at)}</div>`:''}${r.fixed_at?`<div class="sub">确认修好：${esc(nameOf(r.fixed_by))} · ${fmt(r.fixed_at)}</div>`:''}<label>检查员备注</label><div>${r.note?esc(r.note):'（没有备注）'}</div><label>照片</label>${ih}<div style="display:flex;gap:8px;margin-top:16px;align-items:center">${bt}<button class="ghost" data-a="cancel" style="flex:1">关闭</button></div></div></div>`}
  }else if(S.modal){const e=S.modal==='edit',m=e?M[S.mi]:{name:'',prefix:'',from_no:'',to_no:'',digits:4};
   h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>${e?'编辑型号':'登记型号'}</h1>
   <label>型号名称（必填）</label><input id="f-name" value="${esc(m.name)}">
@@ -354,6 +375,8 @@ document.addEventListener('click',async e=>{
  else if(a==='undo')return undo(m,el.dataset.s);
  else if(a==='cam')return startCam();
  else if(a==='camx')return stopCam();
+ else if(a==='oknext'){document.getElementById('okwrap').hidden=true;return startCam()}
+ else if(a==='okx'){document.getElementById('okwrap').hidden=true;return}
  else if(a==='new'){S.modal='new'}
  else if(a==='edit'){S.modal='edit'}
  else if(a==='cancel'){S.modal=null}
