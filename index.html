@@ -49,9 +49,14 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 .nm{background:var(--card);border:1px solid var(--bd);border-radius:10px;padding:10px 12px;margin-bottom:12px}
 .rsec{margin-top:18px}.rsec .row{min-height:44px}
 @media print{:root{--bg:#fff;--card:#fff;--tx:#161a20;--mu:#6b7480;--bd:#d9dde3;--ink:#1d2b3a;--ink2:#fff;--rb:#fbe3e0;--rl:#d93f33;--rt:#8f241b;--gb:#dcf2e1;--gl:#26994a;--gt:#14572a}
-*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.noprint,.fab,.toast{display:none!important}.rsec+.rsec{break-before:page}.row{break-inside:avoid}#app{padding:0}}
-.pb{height:8px;border-radius:5px;background:rgba(128,128,128,.25);overflow:hidden;margin-top:8px}
-.pb i{display:block;height:100%;background:var(--gl);border-radius:5px;box-shadow:0 0 8px var(--gl);animation:glow 1.6s ease-in-out infinite}
+*{-webkit-print-color-adjust:exact;print-color-adjust:exact}.noprint,.fab,.toast{display:none!important}.rsec+.rsec{break-before:page}.row,.rc{break-inside:avoid}#app{padding:0}}
+.pb{position:relative;height:22px;border-radius:6px;background:rgba(128,128,128,.25);overflow:hidden;margin-top:8px}
+.pb b{position:absolute;top:0;bottom:0;width:1px;background:var(--tx);opacity:.85;z-index:1}
+.pb .ic{position:absolute;inset:0;display:grid;grid-template-columns:repeat(4,1fr);z-index:2}
+.ic span{display:flex;align-items:center;justify-content:center;color:var(--tx);opacity:.4}.ic span.pa{opacity:.8}.ic span.on{opacity:1}
+.ic svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.sl{display:grid;grid-template-columns:repeat(4,1fr);margin-top:3px}.sl span{font-size:10px;text-align:center;white-space:nowrap;opacity:.65}.sl span.on{opacity:1;font-weight:700}
+.pb i{display:block;height:100%;background:var(--gl);box-shadow:0 0 8px var(--gl);animation:glow 1.6s ease-in-out infinite}
 .pb.dn i{animation:none;box-shadow:none}
 @keyframes glow{0%,100%{box-shadow:0 0 3px var(--gl);opacity:.85}50%{box-shadow:0 0 12px var(--gl);opacity:1}}
 .pbt{font-size:12px;margin-top:3px}
@@ -83,9 +88,13 @@ const nameOf=id=>N[id]||'未知用户';
 const mo=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1,2)};
 const ST={open:['待维修',25],working:['维修中',50],review:['待确认',75],done:['已完成',100]};
 const ago=t=>{const x=Math.max(0,(Date.now()-new Date(t))/1000);if(x<60)return'刚刚';if(x<3600)return Math.floor(x/60)+' 分钟前';if(x<86400)return Math.floor(x/3600)+' 小时前';return Math.floor(x/86400)+' 天前'};
-const pbar=r=>{const k=r.status||'open',v=ST[k]||ST.open;return `<div class="pb${k==='done'?' dn':''}"><i style="width:${v[1]}%"></i></div><div class="pbt">${v[0]}</div>`};
+const IC={t:'<svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="7"/><path d="M12 13V9M9.5 3h5"/></svg>',w:'<svg viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>',c:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></svg>'};
+const SG=[['待维修','t'],['维修中','w'],['待确认','t'],['维修完毕','c']];
+const pbar=r=>{const k=r.status||'open',i=['open','working','review','done'].indexOf(k),v=ST[k]||ST.open;return `<div class="pb${k==='done'?' dn':''}"><i style="width:${v[1]}%"></i><b style="left:25%"></b><b style="left:50%"></b><b style="left:75%"></b><div class="ic">${SG.map((g,j)=>`<span class="${j===i?'on':j<i?'pa':''}">${IC[g[1]]}</span>`).join('')}</div></div><div class="sl">${SG.map((g,j)=>`<span class="${j===i?'on':''}">${g[0]}</span>`).join('')}</div>`};
 const mn=id=>(M.find(x=>x.id===id)||{}).name||'';
 const sq=r=>`<div class="sq" data-a="tk" data-id="${r.id}"><div class="t">${esc(mn(r.model_id))}<br>${esc(r.serial)}</div><div class="s">${esc(nameOf(r.reported_by))} · ${ago(r.reported_at)}</div><div class="s">${fmt(r.reported_at)}</div><div class="ln"></div><div class="ln" style="width:80%"></div><div class="ln" style="width:55%"></div><div class="bt2">${pbar(r)}</div></div>`;
+const visR=r=>r.status!=='done'||!r.fixed_at||Date.now()-new Date(r.fixed_at)<3*864e5;
+const cntLine=()=>{const c={open:0,working:0,review:0,done:0};R.filter(visR).forEach(r=>{c[r.status||'open']++});return `<div class="sub" style="margin:6px 0 10px">待维修 ${c.open} · 维修中 ${c.working} · 待确认 ${c.review} · 已完成 ${c.done}</div>`};
 const nameCard=()=>{const n0=N[S.uid];return n0&&!S.ed?`<div class="nm">你好，<b>${esc(n0)}</b> <button class="ghost" data-a="ename" style="padding:3px 10px;font-size:12px">修改名字</button></div>`:`<div class="nm"><div class="sub" style="margin:0 0 6px">${n0?'修改名字':'请输入你的名字（不填会显示为「未知用户」）'}</div><div class="scan" style="margin:0"><input id="f-myname" value="${esc(n0||'')}" maxlength="30" placeholder="例如：Ahmad" autocomplete="off"><button data-a="savename" style="font-size:14px">保存</button></div></div>`};
 let S={view:'boot',role:null,email:'',em:'',mi:null,f:'all',modal:null,toast:'',busy:false,rt:'open',uid:'',rep:null,norep:false,sel:{},rm:'',ed:false,rtab:'open',tid:null,imgs:null};
 let M=[],C={},B={},U={},R=[],RO={},N={};
@@ -231,11 +240,10 @@ function render(){
   const mgr=S.role==='manager';
   h=`<div class="top noprint"><h1>AKAIDO QC</h1><span><span class="badge">${S.role==='repairman'?'维修员':mgr?'Manager':'检查员'}</span> <button class="ghost" data-a="refresh" style="padding:5px 10px">刷新</button> <button class="ghost" data-a="logout" style="padding:5px 10px">退出</button></span></div>`;
   if(S.view==='rhome'){
-   const tb=r=>(r.status||'open')==='open'?'open':(r.status==='done'?'done':'work');
-   const tab=S.rtab||'open',L=R.filter(r=>tb(r)===tab).sort((a,b)=>tab==='done'?new Date(b.fixed_at)-new Date(a.fixed_at):new Date(a.reported_at)-new Date(b.reported_at));
-   h+=nameCard()+`<div class="chips">${[['open','待维修'],['work','处理中'],['done','已完成']].map(([k,v])=>`<button class="${tab===k?'':'ghost'}" data-a="rtab" data-k="${k}">${v} ${R.filter(r=>tb(r)===k).length}</button>`).join('')}</div>`;
+   const L=R.filter(visR).sort((a,b)=>new Date(b.reported_at)-new Date(a.reported_at));
+   h+=nameCard()+cntLine();
    if(S.norep)h+='<p class="sub">维修功能还没启用：请先在 Supabase 运行新增的 SQL。</p>';
-   if(!L.length)h+='<p class="sub">这里没有维修单</p>';
+   if(!L.length)h+='<p class="sub">现在没有维修单</p>';
    h+='<div class="grid2">'+L.map(sq).join('')+'</div>';
   }else if(S.view==='rptv'){
    const[yy,mm]=S.rm.split('-').map(Number),t0=new Date(yy,mm-1,1),t1=new Date(yy,mm,1),ms=M.filter(x=>S.sel[x.id]);
@@ -246,6 +254,8 @@ function render(){
     const wl=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
     h+=`<div class="rsec"><div style="font-size:18px;font-weight:700">${esc(m.name)}</div><div class="sub" style="font-size:15px">${wl.length?wl.map(([w,n])=>esc(nameOf(w))+' 检查 '+n+' 台').join('；'):'本月没有检查记录'}</div><div class="sub" style="margin-bottom:8px">截至本月底已检查 ${upto} / ${ss.length}</div>`;
     ss.forEach(x=>{const t=c[x],ok=t&&new Date(t)<t1;h+=`<div class="row ${ok?'ok':''}"><div class="n">${esc(x)}${ok?`<small>已检查 ${fmt(t)} · ${esc(nameOf(B[m.id+'|'+x]))}</small>`:''}</div></div>`});
+    const rr=R.filter(r=>r.model_id===m.id&&new Date(r.reported_at)>=t0&&new Date(r.reported_at)<t1).sort((a,b)=>new Date(a.reported_at)-new Date(b.reported_at));
+    if(rr.length)h+=`<div class="sub" style="margin-top:12px;font-weight:700">本月维修记录（${rr.length} 单）</div>`+rr.map(r=>`<div class="rc ${r.status==='done'?'dn':''}"><div class="n">${esc(r.serial)} · ${ST[r.status||'open'][0]}</div><div class="sub" style="color:inherit">${r.note?esc(r.note)+'<br>':''}提交 ${esc(nameOf(r.reported_by))} · ${fmt(r.reported_at)}${r.done_at?'<br>维修完毕 '+esc(nameOf(r.done_by))+' · '+fmt(r.done_at):''}${r.fixed_at?'<br>确认修好 '+esc(nameOf(r.fixed_by))+' · '+fmt(r.fixed_at):''}</div></div>`).join('');
     h+='</div>'});
    if(!ms.length)h+='<p class="sub">没有选择型号</p>';
   }else if(S.view==='rpt'){
@@ -254,12 +264,11 @@ function render(){
    M.forEach(m=>{const on=S.sel[m.id];h+=`<div class="mc" data-a="tsel" data-id="${m.id}" style="${on?'border-color:var(--gl);background:var(--gb)':''}"><div class="h"><span>${on?'☑':'☐'} ${esc(m.name)}</span><span>${done(m)} / ${tot(m)}</span></div></div>`});
    h+=`<button data-a="rgen" style="width:100%;margin-top:6px">生成报告</button>`;
   }else if(S.view==='repairs'){
-   const op=S.rt==='open',L=R.filter(r=>op?!r.fixed_at:!!r.fixed_at).sort((a,b)=>new Date(op?b.reported_at:b.fixed_at)-new Date(op?a.reported_at:a.fixed_at));
+   const L=R.filter(visR).sort((a,b)=>new Date(b.reported_at)-new Date(a.reported_at));
    const nm=id=>(M.find(x=>x.id===id)||{}).name||'',who=id=>nameOf(id);
-   h+=`<div class="top"><button class="ghost" data-a="home">← 返回</button></div><div style="font-size:19px;font-weight:700">维修名单</div><div class="chips" style="margin-top:10px"><button class="${op?'':'ghost'}" data-a="rt" data-k="open">待维修</button><button class="${op?'ghost':''}" data-a="rt" data-k="done">已完成</button></div>`;
-   if(op)h+='<p class="sub">维修员维修完毕后，请点进维修单按「确认已修好」，表格里对应的机器才会变绿。</p>';
-   if(!L.length)h+='<p class="sub">'+(op?'没有待维修的机器':'还没有维修完成的记录')+'</p>';
-   L.forEach(r=>{h+=`<div class="rc ${op?'':'dn'}" data-a="tk" data-id="${r.id}" style="cursor:pointer"><div class="n">${esc(nm(r.model_id))} · ${esc(r.serial)}</div><div class="sub" style="color:inherit">${r.note?esc(r.note)+'<br>':''}提交 ${esc(who(r.reported_by))} · ${fmt(r.reported_at)}（${ago(r.reported_at)}）${r.fixed_at?'<br>确认修好 '+fmt(r.fixed_at)+' · '+esc(who(r.fixed_by)):''}</div>${pbar(r)}</div>`});
+   h+=`<div class="top"><button class="ghost" data-a="home">← 返回</button></div><div style="font-size:19px;font-weight:700">维修名单</div>${cntLine()}<p class="sub">维修员维修完毕后，请点进维修单按「确认已修好」，表格里对应的机器才会变绿。已完成的单保留 3 天后自动从名单消失，之后在报告和导出里查看。</p>`;
+   if(!L.length)h+='<p class="sub">现在没有维修单</p>';
+   L.forEach(r=>{h+=`<div class="rc ${r.status==='done'?'dn':''}" data-a="tk" data-id="${r.id}" style="cursor:pointer"><div class="n">${esc(nm(r.model_id))} · ${esc(r.serial)}</div><div class="sub" style="color:inherit">${r.note?esc(r.note)+'<br>':''}提交 ${esc(who(r.reported_by))} · ${fmt(r.reported_at)}（${ago(r.reported_at)}）${r.fixed_at?'<br>确认修好 '+fmt(r.fixed_at)+' · '+esc(who(r.fixed_by)):''}</div>${pbar(r)}</div>`});
   }else if(S.view==='home'){
    {const n0=N[S.uid];h+=n0&&!S.ed?`<div class="nm">你好，<b>${esc(n0)}</b> <button class="ghost" data-a="ename" style="padding:3px 10px;font-size:12px">修改名字</button></div>`:`<div class="nm"><div class="sub" style="margin:0 0 6px">${n0?'修改名字':'请输入你的名字（不填会显示为「未知用户」）'}</div><div class="scan" style="margin:0"><input id="f-myname" value="${esc(n0||'')}" maxlength="30" placeholder="例如：Ahmad" autocomplete="off"><button data-a="savename" style="font-size:14px">保存</button></div></div>`}
    const T=M.reduce((s,m)=>s+tot(m),0),D=M.reduce((s,m)=>s+done(m),0);
