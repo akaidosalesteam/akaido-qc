@@ -226,7 +226,8 @@ async function startCam(){
  document.getElementById('camwrap').hidden=false;
  const F=Html5QrcodeSupportedFormats;
  sc=new Html5Qrcode('reader',{formatsToSupport:[F.CODE_128,F.CODE_39,F.CODE_93,F.EAN_13,F.EAN_8,F.UPC_A,F.ITF,F.CODABAR,F.QR_CODE],experimentalFeatures:{useBarCodeDetectorIfSupported:true},verbose:false});
- try{await sc.start({facingMode:'environment'},{fps:10,qrbox:{width:280,height:140}},t=>{const n=Date.now();if(t===last&&n-lt<3000)return;last=t;lt=n;handle(t)},()=>{})}
+ try{await sc.start({facingMode:'environment'},{fps:15,qrbox:(w,h)=>({width:Math.floor(w*.94),height:Math.floor(Math.min(h,w)*.45)}),videoConstraints:{facingMode:'environment',width:{ideal:1920},height:{ideal:1080}}},t=>{const n=Date.now();if(t===last&&n-lt<3000)return;last=t;lt=n;handle(t)},()=>{});
+  try{const z=sc.getRunningTrackCapabilities().zoom;if(z)await sc.applyVideoConstraints({advanced:[{zoom:Math.min(2,z.max)}]})}catch(e){}}
  catch(e){stopCam();say('无法打开摄像头：请允许摄像头权限，并使用 https 网址')}
 }
 async function stopCam(){document.getElementById('camwrap').hidden=true;if(sc){try{await sc.stop();sc.clear()}catch(e){}sc=null}}
