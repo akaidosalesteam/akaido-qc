@@ -99,11 +99,12 @@ const nameCard=()=>{const n0=N[S.uid];return n0&&!S.ed?`<div class="nm">你好�
 let S={view:'boot',role:null,email:'',em:'',mi:null,f:'all',modal:null,toast:'',busy:false,rt:'open',uid:'',rep:null,norep:false,sel:{},rm:'',ed:false,rtab:'open',tid:null,imgs:null};
 let M=[],C={},B={},U={},R=[],RO={},N={};
 const tot=m=>m.from_no==null?0:m.to_no-m.from_no+1;
-function inRange(m,s){if(m.from_no==null)return false;const p=m.prefix.toUpperCase(),u=s.toUpperCase();if(!u.startsWith(p))return false;const r=u.slice(p.length);if(!/^\d+$/.test(r)||r.length!==m.digits)return false;const n=+r;return n>=m.from_no&&n<=m.to_no}
+function inRange(m,s){if(m.from_no==null)return false;const p=m.prefix.toUpperCase(),u=s.toUpperCase();if(!u.startsWith(p))return false;const r=u.slice(p.length);if(!/^\d+$/.test(r)||r!==pad(+r,m.digits))return false;const n=+r;return n>=m.from_no&&n<=m.to_no}
 const nrep=m=>R.filter(r=>!r.fixed_at&&r.model_id===m.id&&inRange(m,r.serial)).length;
 const done=m=>{const st=new Set(Object.keys(C[m.id]||{}).filter(x=>inRange(m,x)));R.forEach(r=>{if(!r.fixed_at&&r.model_id===m.id&&inRange(m,r.serial))st.add(r.serial)});return st.size};
 const sers=m=>{const a=[];if(m.from_no!=null)for(let n=m.from_no;n<=m.to_no;n++)a.push(m.prefix+pad(n,m.digits));return a};
-function find(raw){const s=raw.trim().toUpperCase();for(const m of M){if(inRange(m,s))return{m,serial:m.prefix+s.slice(m.prefix.length)}}return null}
+const clean=raw=>raw.trim().toUpperCase().replace(/^(S\/N\s*[:：]?|SN\s*[:：])\s*/,'');
+function find(raw){const s=clean(raw);for(const m of M){if(inRange(m,s))return{m,serial:m.prefix+s.slice(m.prefix.length)}}return null}
 async function all(q){let r=[],i=0;for(;;){const{data,error}=await q().range(i,i+999);if(error)throw error;r=r.concat(data);if(data.length<1000)return r;i+=1000}}
 function say(t){S.toast=t;render();clearTimeout(say.t);say.t=setTimeout(()=>{S.toast='';render()},2000)}
 async function load(){
