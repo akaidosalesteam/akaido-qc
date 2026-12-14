@@ -112,6 +112,8 @@ button{border-radius:12px}button:active{transform:scale(.97)}input{border-radius
 .tools{float:right;display:flex;gap:8px;margin-left:8px}.tools button{padding:9px 12px;white-space:nowrap;background:var(--ink);color:var(--ink2)}.tools button.on{background:#d32f2f;color:#fff}.bar{clear:both}
 .mhint{color:#d32f2f;font-weight:700;margin:6px 0}
 .row.mp{position:relative;margin-top:12px}.mtag{position:absolute;top:-8px;left:8px;background:#d32f2f;color:#fff;font-size:11px;font-weight:700;line-height:1;padding:4px 7px;border-radius:6px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.row.mp.sc button{background:transparent;color:var(--mu);border:1px solid var(--mu)}
+.mtag.lost{background:#1e2023;font-style:italic;transform:rotate(-8deg);border:1px solid #fff}
 </style>
 </head>
 <body>
@@ -310,8 +312,8 @@ async function fixRepair(id){
  Object.assign(r,u);rebuild();S.modal=null;say(r.serial+' 已确认修好，表格里已自动变绿 ✓');
 }
 function exportCsv(ms,name){
- const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['型号','序列号','状态','检查时间','检查人','维修原因','维修完成时间','维修结果','维修员备注','缺配件备注'].map(q).join(',')];
- ms.forEach(m=>{const c=C[m.id]||{};sers(m).forEach(s=>{const t=c[s],w=B[m.id+'|'+s],y=RO[m.id+'|'+s],lr=R.filter(r=>r.model_id===m.id&&r.serial===s).sort((a,b)=>new Date(b.reported_at)-new Date(a.reported_at))[0];rows.push([m.name,s,y?ST[y.status||'open'][0]:SC[m.id+'|'+s]?'已报废':t?(lr?'已维修':'已检查'):'未检查',t?new Date(t).toLocaleString('sv'):'',t?nameOf(w):'',lr?lr.note:'',lr&&lr.fixed_at?new Date(lr.fixed_at).toLocaleString('sv'):'',lr&&lr.result?(lr.result==='scrap'?'报废':'维修完毕'):'',lr&&lr.result_note?lr.result_note:'',(MS[m.id+'|'+s]||{}).note||''].map(q).join(','))})});
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['型号','序列号','状态','检查时间','检查人','维修原因','维修完成时间','维修结果','维修员备注','缺配件/遗失备注'].map(q).join(',')];
+ ms.forEach(m=>{const c=C[m.id]||{};sers(m).forEach(s=>{const t=c[s],w=B[m.id+'|'+s],y=RO[m.id+'|'+s],lr=R.filter(r=>r.model_id===m.id&&r.serial===s).sort((a,b)=>new Date(b.reported_at)-new Date(a.reported_at))[0];rows.push([m.name,s,y?ST[y.status||'open'][0]:SC[m.id+'|'+s]?'已报废':t?(lr?'已维修':'已检查'):'未检查',t?new Date(t).toLocaleString('sv'):'',t?nameOf(w):'',lr?lr.note:'',lr&&lr.fixed_at?new Date(lr.fixed_at).toLocaleString('sv'):'',lr&&lr.result?(lr.result==='scrap'?'报废':'维修完毕'):'',lr&&lr.result_note?lr.result_note:'',MS[m.id+'|'+s]?kn(MS[m.id+'|'+s])+'：'+MS[m.id+'|'+s].note:''].map(q).join(','))})});
  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download=name+'_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
  say('已导出 '+(rows.length-1)+' 行');
@@ -497,6 +499,7 @@ document.addEventListener('keydown',e=>{
 setInterval(async()=>{if(!S.role||S.modal||document.hidden)return;if(document.activeElement&&document.activeElement.tagName==='INPUT')return;if(['rhome','repairs'].includes(S.view)){await pullRepairs();render()}},30000);
 /* ===== 批量勾选 / 缺配件 ===== */
 let MS={},msErr=false;
+const KN={part:'缺配件',lost:'遗失'},kn=x=>KN[x&&x.kind]||KN.part;
 async function loadMissing(){
  try{const d=await all(()=>sb.from('qc_missing').select('*').order('created_at').order('serial'));MS={};d.forEach(r=>MS[r.model_id+'|'+r.serial]=r);msErr=false}catch(e){msErr=true}
 }
@@ -509,14 +512,14 @@ function decorate(){
   const x=MS[el.dataset.mk||(m&&m.id+'|'+el.dataset.row)];
   if(!x||(el.dataset.t1&&new Date(x.created_at)>=+el.dataset.t1))return;
   const n=el.querySelector('.n'),sm=n.querySelector('small')||n.appendChild(document.createElement('small'));
-  sm.append((sm.textContent?' · ':'')+'缺配件：'+x.note);
-  el.classList.add('mp');el.insertAdjacentHTML('afterbegin','<span class="mtag">缺配件</span>');
+  sm.append((sm.textContent?' · ':'')+kn(x)+'：'+x.note);
+  el.classList.add('mp');if(x.kind==='lost')el.classList.add('sc');el.insertAdjacentHTML('afterbegin',`<span class="mtag ${x.kind==='lost'?'lost':''}">${kn(x)}</span>`);
  });
  const bar=model&&app.querySelector('.bar');
  if(bar){
   let t=bar.previousElementSibling;if(t.previousElementSibling)t=t.previousElementSibling;
-  t.insertAdjacentHTML('beforebegin',`<div class="tools"><button data-a="bulk">批量勾选</button><button class="${S.mm?'on':''}" data-a="mmode">${S.mm?'退出缺配件':'缺配件'}</button></div>`);
-  if(S.mm)bar.insertAdjacentHTML('afterend','<div class="mhint">请点缺配件的序列号</div>');
+  t.insertAdjacentHTML('beforebegin',`<div class="tools"><button data-a="bulk">批量勾选</button><button class="${S.mm?'on':''}" data-a="mmode">${S.mm?'退出'+KN[S.mk]+'标记':'缺配件/遗失'}</button></div>`);
+  if(S.mm)bar.insertAdjacentHTML('afterend',`<div class="mhint">请点要标记“${KN[S.mk]}”的序列号</div>`);
  }
  const box=h=>app.insertAdjacentHTML('beforeend',`<div class="mask" data-a="cancel"><div class="sheet" data-stop>${h}</div></div>`);
  if(model&&S.modal==='bulk'){
@@ -525,11 +528,12 @@ function decorate(){
   <input id="f-bulk" inputmode="numeric" placeholder="数量，例如 100" value="${esc(S.bn||'')}" style="width:100%;margin:10px 0">
   ${p?`<div style="margin-bottom:10px;font-weight:700">将勾选 ${p.length} 台：${esc(p[0])} 至 ${esc(p[p.length-1])}</div><button data-a="bulkgo">确认勾选</button> `:''}<button data-a="bulkplan">${p?'重新计算':'下一步'}</button> <button class="ghost" data-a="cancel">取消</button>`);
  }
+ if(model&&S.modal==='kind')box(`<h1>要标记哪一种？</h1><button data-a="mkpart">缺配件</button> <button data-a="mklost"><i>遗失</i></button> <button class="ghost" data-a="cancel">取消</button>`);
  if(model&&S.modal==='miss'){
   const x=MS[m.id+'|'+S.ms];
-  box(`<h1>缺配件</h1><div class="sub">${esc(m.name)} · ${esc(S.ms)}</div>
-  <textarea id="f-miss" rows="3" placeholder="备注（必填）：缺什么配件" style="width:100%;margin:10px 0">${esc(S.mt??(x?x.note:''))}</textarea>
-  <button data-a="msave">保存</button> ${x?'<button data-a="mdel">配件已补齐</button> ':''}<button class="ghost" data-a="cancel">取消</button>`);
+  box(`<h1>${KN[S.mk]}</h1><div class="sub">${esc(m.name)} · ${esc(S.ms)}</div>
+  <textarea id="f-miss" rows="3" placeholder="备注（必填）：${S.mk==='lost'?'遗失情况':'缺什么配件'}" style="width:100%;margin:10px 0">${esc(S.mt??(x?x.note:''))}</textarea>
+  <button data-a="msave">保存</button> ${x?`<button data-a="mdel">${x.kind==='lost'?'已找回':'配件已补齐'}</button> `:''}<button class="ghost" data-a="cancel">取消</button>`);
  }
 }
 const todo=m=>sers(m).filter(s=>!(C[m.id]||{})[s]&&!RO[m.id+'|'+s]&&!SC[m.id+'|'+s]);
@@ -547,25 +551,26 @@ async function bulkGo(m){
 async function missSave(m,del){
  const s=S.ms,k=m.id+'|'+s,note=val('f-miss');
  if(!del&&!note)return alert('请先填写备注');
- const q=sb.from('qc_missing'),row={model_id:String(m.id),serial:s,note,created_by:S.uid,created_at:MS[k]?.created_at||new Date().toISOString()};
+ const q=sb.from('qc_missing'),row={model_id:String(m.id),serial:s,note,kind:S.mk,created_by:S.uid,created_at:MS[k]?.created_at||new Date().toISOString()};
  const{data,error}=del?await q.delete().eq('model_id',String(m.id)).eq('serial',s).select():await q.upsert(row,{onConflict:'model_id,serial'}).select();
  if(error||!data.length)return alert('保存失败：'+(error?error.message:'没有权限'));
  if(del)delete MS[k];else MS[k]=data[0];
- S.modal=null;S.mt=null;say(del?'已移除缺配件标记':'已记录缺配件');
+ S.modal=null;S.mt=null;say(del?'已移除标记':'已记录'+KN[S.mk]);
 }
 document.addEventListener('click',async e=>{
  const m=M[S.mi],el=e.target.closest('[data-a]'),a=el&&el.dataset.a;
  const row=S.mm&&S.view==='model'&&!e.target.closest('button')&&e.target.closest('.row[data-row]');
  if(row){
   e.stopPropagation();
-  if(msErr)return alert('缺配件数据表还没建立，请先在 Supabase 运行 SQL，然后刷新');
+  if(msErr)return alert('缺配件/遗失数据表还没建立，请先在 Supabase 运行 SQL，然后刷新');
   S.ms=row.dataset.row;S.mt=null;S.modal='miss';return render();
  }
- if(!['bulk','bulkplan','bulkgo','mmode','msave','mdel'].includes(a))return;
+ if(!['bulk','bulkplan','bulkgo','mmode','mkpart','mklost','msave','mdel'].includes(a))return;
  e.stopPropagation();
  if(busy)return;
  if(a==='bulk'){S.modal='bulk';S.bn='';S.plan=null}
- else if(a==='mmode')S.mm=!S.mm;
+ else if(a==='mmode'){if(S.mm)S.mm=false;else S.modal='kind'}
+ else if(a==='mkpart'||a==='mklost'){S.mk=a==='mklost'?'lost':'part';S.mm=true;S.modal=null}
  else if(a==='bulkplan'){
   S.bn=val('f-bulk');const n=Number(S.bn);
   if(!Number.isInteger(n)||n<1)return alert('请输入数量');
