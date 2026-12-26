@@ -75,6 +75,7 @@ input{font:inherit;width:100%;padding:10px 12px;border-radius:8px;border:1px sol
 @keyframes hit{0%,100%{box-shadow:0 0 0 0 rgba(47,111,237,0)}50%{box-shadow:0 0 0 6px rgba(47,111,237,.6)}}
 .xl{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.xc{background:var(--bd);border-radius:99px;padding:3px 4px 3px 10px;font-size:13px}.xc button{background:transparent;color:var(--tx);padding:0 6px;font-size:13px}
 .rmh{font-size:19px;font-weight:700;margin-top:16px}.dg{background:var(--rl)!important;color:#fff!important}
+.qt{width:100%;border-collapse:collapse;margin-top:8px;font-size:13px}.qt th,.qt td{text-align:right;padding:4px 2px;border-top:1px solid var(--bd)}.qt th:first-child,.qt td:first-child{text-align:left}.qt th{color:var(--mu);font-weight:400}
 .fab{position:fixed;right:max(18px,calc(50% - 342px));bottom:calc(22px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;padding:0;font-size:32px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.3);z-index:4}
 .login{max-width:360px;margin:12vh auto 0;text-align:center}.login input{margin-top:10px}.login button{display:block;width:100%;margin-top:12px;padding:14px}
 #camwrap{position:fixed;inset:0;background:rgba(0,0,0,.92);z-index:8;display:flex;align-items:center;justify-content:center;padding:16px}
@@ -132,6 +133,7 @@ const val=id=>(document.getElementById(id)||{value:''}).value.trim();
 const fmt=t=>new Date(t).toLocaleString('sv').slice(0,16);
 const nameOf=id=>N[id]||'未知用户';
 const mo=()=>{const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1,2)};
+const qcVol=()=>{const d=new Date(),t0=new Date(d.getFullYear(),d.getMonth(),1),p={};let mon=0,all0=0;M.forEach(m=>{const c=C[m.id]||{};for(const s in c){if(!inRange(m,s))continue;const w=B[m.id+'|'+s]||'',k=p[w]||(p[w]={m:0,a:0});all0++;k.a++;if(new Date(c[s])>=t0){mon++;k.m++}}});return{mon,tot:all0,p:Object.entries(p).sort((a,b)=>b[1].a-a[1].a)}};
 const dd=t=>t?new Date(t).toLocaleDateString('sv'):'';
 const stLbl=r=>r.status==='done'&&r.result==='scrap'?'已报废':ST[r.status||'open'][0];
 const monthList=()=>{const a=new Set(S.rms),d=new Date();for(let i=0;i<5;i++){const x=new Date(d.getFullYear(),d.getMonth()-i,1);a.add(x.getFullYear()+'-'+pad(x.getMonth()+1,2))}return[...a].sort().reverse()};
@@ -214,6 +216,19 @@ async function saveModel(){
   if(error)return say(error.code==='23505'?'型号名称已存在':'保存失败：'+error.message);M.push(data);
  }
  S.modal=null;render();
+}
+async function mgrScrap(id,note){
+ const r=R.find(x=>x.id===id);if(!r)return;const from=r.status||'open';
+ if(!(C[r.model_id]||{})[r.serial]){
+  const{data,error}=await sb.from('qc_checks').insert({model_id:r.model_id,serial:r.serial}).select('checked_at,checked_by').single();
+  if(error&&error.code!=='23505')return say('登记失败：'+error.message);
+  (C[r.model_id]??={})[r.serial]=data?data.checked_at:new Date().toISOString();if(data)B[r.model_id+'|'+r.serial]=data.checked_by;
+ }
+ const t=new Date().toISOString();
+ const{data:u,error:e2}=await sb.from('qc_repairs').update({status:'done',result:'scrap',result_note:note,done_by:S.uid,done_at:t,fixed_by:S.uid,fixed_at:t}).eq('id',id).eq('status',from).select().maybeSingle();
+ if(e2)return say('报废失败：'+e2.message);
+ if(!u){await pullRepairs();return say('操作没有成功（状态已变化或没有权限），已刷新')}
+ Object.assign(r,u);rebuild();say(r.serial+' 已报废');
 }
 async function addExtra(){
  const m=M[S.mi];S.draft={name:val('f-name'),prefix:val('f-pre'),from:val('f-from'),to:val('f-to'),dig:val('f-dig')};
@@ -356,11 +371,11 @@ function render(){
   }else if(S.view==='rptv'){
    const ms=M.filter(x=>S.sel[x.id]),mths=[...S.rms].sort();
    h+=`<div class="top noprint"><button class="ghost" data-a="rpt">← 返回</button><button data-a="print">打印 / 存成 PDF</button></div><div class="sub">生成时间 ${fmt(new Date())} · 共 ${mths.length} 个月</div>`;
-   mths.forEach(ym=>{const[yy,mm]=ym.split('-').map(Number),t0=new Date(yy,mm-1,1),t1=new Date(yy,mm,1);h+=`<div class="rmh">${yy} 年 ${mm} 月检查报告</div>`;ms.forEach(m=>{
+   mths.forEach(ym=>{const[yy,mm]=ym.split('-').map(Number),t0=new Date(yy,mm-1,1),t1=new Date(yy,mm,1),wks=(()=>{const o=[];let a=new Date(t0);while(a<t1){const dow=(a.getDay()+6)%7;let b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+(7-dow));if(b>t1)b=t1;o.push([a,b]);a=b}return o})(),wkLbl=(a,b,i)=>{const l=new Date(b-1);return `第${i+1}周（${a.getMonth()+1}/${a.getDate()}–${l.getMonth()+1}/${l.getDate()}）`};h+=`<div class="rmh">${yy} 年 ${mm} 月检查报告</div>`;ms.forEach(m=>{
     const c=C[m.id]||{},ss=sers(m),cnt={};let upto=0;
     ss.forEach(x=>{const t=c[x];if(!t)return;const d=new Date(t);if(d<t1)upto++;if(d>=t0&&d<t1){const w=B[m.id+'|'+x]||'';cnt[w]=(cnt[w]||0)+1}});
-    const wl=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
-    h+=`<div class="rsec"><div style="font-size:18px;font-weight:700">${esc(m.name)}</div><div class="sub" style="font-size:15px">${wl.length?wl.map(([w,n])=>esc(nameOf(w))+' 检查 '+n+' 台').join('；'):'本月没有检查记录'}</div><div class="sub" style="margin-bottom:8px">截至本月底已检查 ${upto} / ${ss.length}</div>`;
+    const wl=Object.entries(cnt).sort((a,b)=>b[1]-a[1]),wh=wks.map(([a,b],i)=>{const q={};let n=0;ss.forEach(x=>{const t=c[x];if(!t)return;const d=new Date(t);if(d>=a&&d<b){const w=B[m.id+'|'+x]||'';q[w]=(q[w]||0)+1;n++}});return `<div class="sub" style="font-size:13px">${wkLbl(a,b,i)}：共 ${n} 台${n?' — '+Object.entries(q).sort((x,y)=>y[1]-x[1]).map(([w,k])=>esc(nameOf(w))+' '+k+' 台').join('；'):''}</div>`}).join('');
+    h+=`<div class="rsec"><div style="font-size:18px;font-weight:700">${esc(m.name)}</div><div class="sub" style="font-size:15px">${wl.length?wl.map(([w,n])=>esc(nameOf(w))+' 检查 '+n+' 台').join('；'):'本月没有检查记录'}</div><div class="sub" style="margin-bottom:8px">截至本月底已检查 ${upto} / ${ss.length}</div><div style="margin:4px 0 8px"><div class="sub" style="font-weight:700">每周检查</div>${wh}</div>`;
     ss.forEach(x=>{const t=c[x],sr=SC[m.id+'|'+x],gone=sr&&new Date(sr.fixed_at)<t1,ok=!gone&&t&&new Date(t)<t1;h+=`<div class="row ${gone?'sc':ok?'ok':''}" data-mk="${m.id}|${esc(x)}" data-t1="${+t1}"><div class="n">${esc(x)}${gone?`<small>已报废 ${fmt(sr.fixed_at)}${sr.result_note?'：'+esc(sr.result_note):''}</small>`:ok?`<small>已检查 ${fmt(t)} · ${esc(nameOf(B[m.id+'|'+x]))}</small>`:''}</div></div>`});
     const rr=R.filter(r=>r.model_id===m.id&&new Date(r.reported_at)>=t0&&new Date(r.reported_at)<t1).sort((a,b)=>new Date(a.reported_at)-new Date(b.reported_at));
     if(rr.length)h+=`<div class="sub" style="margin-top:12px;font-weight:700">本月维修记录（${rr.length} 单）</div>`+rr.map(r=>`<div class="rc ${r.status==='done'?'dn':''}"><div class="n">${esc(r.serial)} · ${stLbl(r)}</div><div class="sub" style="color:inherit">${r.note?esc(r.note)+'<br>':''}提交 ${esc(nameOf(r.reported_by))} · ${fmt(r.reported_at)}${r.done_at?'<br>维修员处理完毕 '+esc(nameOf(r.done_by))+' · '+fmt(r.done_at):''}${r.result?'<br>结果：'+(r.result==='scrap'?'报废':'维修完毕')+(r.result_note?'：'+esc(r.result_note):''):''}${r.fixed_at?'<br>'+(r.result==='scrap'?'确认报废 ':'确认修好 ')+esc(nameOf(r.fixed_by))+' · '+fmt(r.fixed_at):''}</div></div>`).join('');
@@ -381,6 +396,7 @@ function render(){
    {const n0=N[S.uid];h+=n0&&!S.ed?`<div class="nm">你好，<b>${esc(n0)}</b> <button class="ghost" data-a="ename" style="padding:3px 10px;font-size:12px">修改名字</button></div>`:`<div class="nm"><div class="sub" style="margin:0 0 6px">${n0?'修改名字':'请输入你的名字（不填会显示为「未知用户」）'}</div><div class="scan" style="margin:0"><input id="f-myname" value="${esc(n0||'')}" maxlength="30" placeholder="例如：Ahmad" autocomplete="off"><button data-a="savename" style="font-size:14px">保存</button></div></div>`}
    const T=M.reduce((s,m)=>s+tot(m),0),D=M.reduce((s,m)=>s+done(m),0);
    h+=`<div class="stats"><div class="st"><b>${T}</b><span>总数</span></div><div class="st g"><b>${D}</b><span>已检查</span></div><div class="st r"><b>${T-D}</b><span>未检查</span></div><div class="st"><b>${T?Math.round(D/T*100):0}%</b><span>进度</span></div></div>`;
+   {const v=qcVol();h+=`<div class="nm" style="margin-bottom:12px"><div style="display:flex;gap:10px"><div class="st" style="flex:1"><b>${v.mon}</b><span>本月 QC 数量</span></div><div class="st" style="flex:1"><b>${v.tot}</b><span>累计 QC 数量</span></div></div>${v.p.length?`<table class="qt"><tr><th>检查员</th><th>本月</th><th>累计</th></tr>${v.p.map(([w,k])=>`<tr><td>${esc(nameOf(w))}</td><td>${k.m}</td><td>${k.a}</td></tr>`).join('')}</table>`:''}</div>`}
    if(mgr)h+=`<button class="fab" data-a="new" aria-label="登记型号">+</button>`;
    if(mgr)h+=`<button class="ghost" data-a="expall" style="width:100%;margin-bottom:10px">导出总表（CSV）</button><button class="ghost" data-a="rpt" style="width:100%;margin-bottom:10px">月度报告（勾选型号，可打印 / 存 PDF）</button>`;{const n=R.filter(r=>!r.fixed_at).length;h+=`<div class="rc" data-a="reps" style="position:relative;cursor:pointer;display:flex;justify-content:space-between${n?'':';opacity:.7'}">${R.some(isMine)?'<span class="nw">新</span>':''}<b>待维修</b><span>${n} 台 ›</span></div>`;if(S.norep)h+='<p class="sub">维修功能还没启用：请先在 Supabase 运行新增的 SQL。</p>'}h+=`<div class="sub" style="margin-bottom:6px">${S.busy?'加载中…':M.length?'选择型号':'还没有型号'+(mgr?'，点右下角 + 登记':'，请联系 Manager 登记')}</div>`;
    M.forEach((m,i)=>{const t=tot(m),d=done(m);h+=`<div class="mc" data-a="open" data-i="${i}"><div class="h"><span>${esc(m.name)}</span><span>${t?d+' / '+t:'未设序列号'}</span></div><div class="bar"><i style="width:${t?d/t*100:0}%"></i></div><div class="sub">登记日期 ${dd(m.created_at)}</div>${t?`<div class="sub">${m.from_no!=null?esc(m.prefix+pad(m.from_no,m.digits))+' 至 '+esc(m.prefix+pad(m.to_no,m.digits)):'仅补加序列号'}${(X[m.id]||[]).length?' + 补加 '+X[m.id].length+' 个':''}${nrep(m)?' · 待维修 '+nrep(m):''}</div>`:''}</div>`});
@@ -415,7 +431,7 @@ function render(){
     else if(st==='review')bt='<div class="sub" style="flex:1">等待提交人确认</div>';
    }
    const ih=S.imgs===null?'<div class="sub">加载中…</div>':S.imgs.length?'<div class="ph">'+S.imgs.map(u=>`<a href="${esc(u)}" target="_blank" rel="noopener"><img src="${esc(u)}" alt=""></a>`).join('')+'</div>':'<div class="sub">（没有照片）</div>';
-   h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop style="max-height:92vh;overflow:auto"><h1 style="font-size:19px">${esc(mn(r.model_id))} · ${esc(r.serial)}</h1>${isMine(r)?'<div class="pc">'+(r.result==='scrap'?'请确认：维修员判定报废，请点下面「确认报废」':'请确认：检查后点下面「确认已修好」')+'</div>':''}${pbar(r)}${r.status==='done'?'<i class="stamp big"></i>':''}<div class="sub" style="margin-top:10px">提交：${esc(nameOf(r.reported_by))} · ${fmt(r.reported_at)}（${ago(r.reported_at)}）</div>${r.started_at?`<div class="sub">开始维修：${esc(nameOf(r.started_by))} · ${fmt(r.started_at)}</div>`:''}${r.done_at?`<div class="sub">维修员处理完毕：${esc(nameOf(r.done_by))} · ${fmt(r.done_at)}</div>`:''}${r.result?`<div class="sub">维修结果：<b>${r.result==='scrap'?'报废':'维修完毕'}</b></div>`:''}${r.fixed_at?`<div class="sub">${r.result==='scrap'?'确认报废':'确认修好'}：${esc(nameOf(r.fixed_by))} · ${fmt(r.fixed_at)}</div>`:''}<label>检查员备注</label><div>${r.note?esc(r.note):'（没有备注）'}</div>${r.result_note?`<label>维修员备注（${r.result==='scrap'?'报废':'维修完毕'}）</label><div>${esc(r.result_note)}</div>`:''}<label>照片</label>${ih}<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center">${bt}<button class="ghost" data-a="cancel" style="flex:1">关闭</button></div></div></div>`}
+   h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop style="max-height:92vh;overflow:auto"><h1 style="font-size:19px">${esc(mn(r.model_id))} · ${esc(r.serial)}</h1>${isMine(r)?'<div class="pc">'+(r.result==='scrap'?'请确认：维修员判定报废，请点下面「确认报废」':'请确认：检查后点下面「确认已修好」')+'</div>':''}${pbar(r)}${r.status==='done'?'<i class="stamp big"></i>':''}<div class="sub" style="margin-top:10px">提交：${esc(nameOf(r.reported_by))} · ${fmt(r.reported_at)}（${ago(r.reported_at)}）</div>${r.started_at?`<div class="sub">开始维修：${esc(nameOf(r.started_by))} · ${fmt(r.started_at)}</div>`:''}${r.done_at?`<div class="sub">维修员处理完毕：${esc(nameOf(r.done_by))} · ${fmt(r.done_at)}</div>`:''}${r.result?`<div class="sub">维修结果：<b>${r.result==='scrap'?'报废':'维修完毕'}</b></div>`:''}${r.fixed_at?`<div class="sub">${r.result==='scrap'?'确认报废':'确认修好'}：${esc(nameOf(r.fixed_by))} · ${fmt(r.fixed_at)}</div>`:''}<label>检查员备注</label><div>${r.note?esc(r.note):'（没有备注）'}</div>${r.result_note?`<label>维修员备注（${r.result==='scrap'?'报废':'维修完毕'}）</label><div>${esc(r.result_note)}</div>`:''}<label>照片</label>${ih}<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:16px;align-items:center">${bt}${S.role==='manager'&&st!=='done'?'<button class="dg" data-a="mscrap" style="flex:1 1 100%">报废（Manager）</button>':''}<button class="ghost" data-a="cancel" style="flex:1">关闭</button></div></div></div>`}
  }else if(S.modal){const e=S.modal==='edit',m=e?M[S.mi]:{name:'',prefix:'',from_no:'',to_no:'',digits:4},dr=S.draft||{};
   h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>${e?'编辑型号':'登记型号'}</h1>
   <label>型号名称（必填）</label><input id="f-name" value="${esc(dr.name??m.name)}">
@@ -458,7 +474,8 @@ document.addEventListener('click',async e=>{
  else if(a==='twd')return setStatus(S.tid,{status:'open',started_by:null,started_at:null},'working','已撤回，维修单回到待维修');
  else if(a==='tfin'){S.modal='result';S.res={id:S.tid,result:'fixed'}}
  else if(a==='tscrap'){S.modal='result';S.res={id:S.tid,result:'scrap'}}
- else if(a==='tres'){const note=val('f-rnote'),res=S.res;S.modal='ticket';return setStatus(res.id,{status:'review',result:res.result,result_note:note,done_by:S.uid,done_at:new Date().toISOString()},'working',res.result==='scrap'?'已标记报废，等待检查员确认':'维修完毕，等待检查员确认')}
+ else if(a==='mscrap'){S.modal='result';S.res={id:S.tid,result:'scrap',mgr:true}}
+ else if(a==='tres'){const note=val('f-rnote'),res=S.res;if(res.mgr){S.modal=null;return mgrScrap(res.id,note)}S.modal='ticket';return setStatus(res.id,{status:'review',result:res.result,result_note:note,done_by:S.uid,done_at:new Date().toISOString()},'working',res.result==='scrap'?'已标记报废，等待检查员确认':'维修完毕，等待检查员确认')}
  else if(a==='addx')return addExtra();
  else if(a==='delx')return delExtra(el.dataset.s);
  else if(a==='tconf')return fixRepair(S.tid);
