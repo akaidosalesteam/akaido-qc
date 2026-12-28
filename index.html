@@ -217,7 +217,7 @@ async function saveModel(){
  }
  S.modal=null;render();
 }
-async function mgrScrap(id,note){
+async function mgrScrap(id,note,pt){
  const r=R.find(x=>x.id===id);if(!r)return;const from=r.status||'open';
  if(!(C[r.model_id]||{})[r.serial]){
   const{data,error}=await sb.from('qc_checks').insert({model_id:r.model_id,serial:r.serial}).select('checked_at,checked_by').single();
@@ -225,7 +225,7 @@ async function mgrScrap(id,note){
   (C[r.model_id]??={})[r.serial]=data?data.checked_at:new Date().toISOString();if(data)B[r.model_id+'|'+r.serial]=data.checked_by;
  }
  const t=new Date().toISOString();
- const{data:u,error:e2}=await sb.from('qc_repairs').update({status:'done',result:'scrap',result_note:note,done_by:S.uid,done_at:t,fixed_by:S.uid,fixed_at:t}).eq('id',id).eq('status',from).select().maybeSingle();
+ const{data:u,error:e2}=await sb.from('qc_repairs').update({status:'done',result:'scrap',result_note:note,...(pt?{parts:pt}:{}),done_by:S.uid,done_at:t,fixed_by:S.uid,fixed_at:t}).eq('id',id).eq('status',from).select().maybeSingle();
  if(e2)return say('报废失败：'+e2.message);
  if(!u){await pullRepairs();return say('操作没有成功（状态已变化或没有权限），已刷新')}
  Object.assign(r,u);rebuild();say(r.serial+' 已报废');
@@ -327,11 +327,14 @@ async function fixRepair(id){
  Object.assign(r,u);rebuild();S.modal=null;say(r.serial+' 已确认修好，表格里已自动变绿 ✓');
 }
 function exportCsv(ms,name){
- const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['型号','序列号','状态','检查时间','检查人','维修原因','维修完成时间','维修结果','维修员备注','缺配件/遗失备注'].map(q).join(',')];
- ms.forEach(m=>{const c=C[m.id]||{};sers(m).forEach(s=>{const t=c[s],w=B[m.id+'|'+s],y=RO[m.id+'|'+s],lr=R.filter(r=>r.model_id===m.id&&r.serial===s).sort((a,b)=>new Date(b.reported_at)-new Date(a.reported_at))[0];rows.push([m.name,s,y?ST[y.status||'open'][0]:SC[m.id+'|'+s]?'已报废':t?(lr?'已维修':'已检查'):'未检查',t?new Date(t).toLocaleString('sv'):'',t?nameOf(w):'',lr?lr.note:'',lr&&lr.fixed_at?new Date(lr.fixed_at).toLocaleString('sv'):'',lr&&lr.result?(lr.result==='scrap'?'报废':'维修完毕'):'',lr&&lr.result_note?lr.result_note:'',MS[m.id+'|'+s]?kn(MS[m.id+'|'+s])+'：'+MS[m.id+'|'+s].note:''].map(q).join(','))})});
+ const q=v=>'"'+String(v??'').replace(/"/g,'""')+'"',rows=[['型号','序列号','状态','检查时间','检查人','维修原因','维修完成时间','维修结果','维修员备注','缺配件/遗失备注','坏零件'].map(q).join(',')];
+ ms.forEach(m=>{const c=C[m.id]||{};sers(m).forEach(s=>{const t=c[s],w=B[m.id+'|'+s],y=RO[m.id+'|'+s],lr=R.filter(r=>r.model_id===m.id&&r.serial===s).sort((a,b)=>new Date(b.reported_at)-new Date(a.reported_at))[0];rows.push([m.name,s,y?ST[y.status||'open'][0]:SC[m.id+'|'+s]?'已报废':t?(lr?'已维修':'已检查'):'未检查',t?new Date(t).toLocaleString('sv'):'',t?nameOf(w):'',lr?lr.note:'',lr&&lr.fixed_at?new Date(lr.fixed_at).toLocaleString('sv'):'',lr&&lr.result?(lr.result==='scrap'?'报废':'维修完毕'):'',lr&&lr.result_note?lr.result_note:'',MS[m.id+'|'+s]?kn(MS[m.id+'|'+s])+'：'+MS[m.id+'|'+s].note:'',lr&&lr.parts?lr.parts:''].map(q).join(','))})});
+ const n=rows.length-1,d=dmg(ms),add=a=>rows.push(a.map(q).join(','));
+ add([]);add(['报废统计']);add(['型号','数量']);d.scrap.forEach(add);add(['合计',d.st]);
+ add([]);add(['坏零件统计']);add(['型号','零件','数量']);d.part.forEach(add);
  const url=URL.createObjectURL(new Blob(['\ufeff'+rows.join('\r\n')],{type:'text/csv;charset=utf-8'}));
  const a=document.createElement('a');a.href=url;a.download=name+'_'+new Date().toISOString().slice(0,10)+'.csv';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
- say('已导出 '+(rows.length-1)+' 行');
+ say('已导出 '+n+' 行');
 }
 let sc=null,last='',lt=0;
 async function scanned(t){
@@ -371,14 +374,14 @@ function render(){
   }else if(S.view==='rptv'){
    const ms=M.filter(x=>S.sel[x.id]),mths=[...S.rms].sort();
    h+=`<div class="top noprint"><button class="ghost" data-a="rpt">← 返回</button><button data-a="print">打印 / 存成 PDF</button></div><div class="sub">生成时间 ${fmt(new Date())} · 共 ${mths.length} 个月</div>`;
-   mths.forEach(ym=>{const[yy,mm]=ym.split('-').map(Number),t0=new Date(yy,mm-1,1),t1=new Date(yy,mm,1),wks=(()=>{const o=[];let a=new Date(t0);while(a<t1){const dow=(a.getDay()+6)%7;let b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+(7-dow));if(b>t1)b=t1;o.push([a,b]);a=b}return o})(),wkLbl=(a,b,i)=>{const l=new Date(b-1);return `第${i+1}周（${a.getMonth()+1}/${a.getDate()}–${l.getMonth()+1}/${l.getDate()}）`};h+=`<div class="rmh">${yy} 年 ${mm} 月检查报告</div>`;ms.forEach(m=>{
+   mths.forEach(ym=>{const[yy,mm]=ym.split('-').map(Number),t0=new Date(yy,mm-1,1),t1=new Date(yy,mm,1),wks=(()=>{const o=[];let a=new Date(t0);while(a<t1){const dow=(a.getDay()+6)%7;let b=new Date(a.getFullYear(),a.getMonth(),a.getDate()+(7-dow));if(b>t1)b=t1;o.push([a,b]);a=b}return o})(),wkLbl=(a,b,i)=>{const l=new Date(b-1);return `第${i+1}周（${a.getMonth()+1}/${a.getDate()}–${l.getMonth()+1}/${l.getDate()}）`};h+=`<div class="rmh">${yy} 年 ${mm} 月检查报告</div>`;h+=dmgBlock(ms,t0,t1);ms.forEach(m=>{
     const c=C[m.id]||{},ss=sers(m),cnt={};let upto=0;
     ss.forEach(x=>{const t=c[x];if(!t)return;const d=new Date(t);if(d<t1)upto++;if(d>=t0&&d<t1){const w=B[m.id+'|'+x]||'';cnt[w]=(cnt[w]||0)+1}});
     const wl=Object.entries(cnt).sort((a,b)=>b[1]-a[1]),wh=wks.map(([a,b],i)=>{const q={};let n=0;ss.forEach(x=>{const t=c[x];if(!t)return;const d=new Date(t);if(d>=a&&d<b){const w=B[m.id+'|'+x]||'';q[w]=(q[w]||0)+1;n++}});return `<div class="sub" style="font-size:13px">${wkLbl(a,b,i)}：共 ${n} 台${n?' — '+Object.entries(q).sort((x,y)=>y[1]-x[1]).map(([w,k])=>esc(nameOf(w))+' '+k+' 台').join('；'):''}</div>`}).join('');
     h+=`<div class="rsec"><div style="font-size:18px;font-weight:700">${esc(m.name)}</div><div class="sub" style="font-size:15px">${wl.length?wl.map(([w,n])=>esc(nameOf(w))+' 检查 '+n+' 台').join('；'):'本月没有检查记录'}</div><div class="sub" style="margin-bottom:8px">截至本月底已检查 ${upto} / ${ss.length}</div><div style="margin:4px 0 8px"><div class="sub" style="font-weight:700">每周检查</div>${wh}</div>`;
     ss.forEach(x=>{const t=c[x],sr=SC[m.id+'|'+x],gone=sr&&new Date(sr.fixed_at)<t1,ok=!gone&&t&&new Date(t)<t1;h+=`<div class="row ${gone?'sc':ok?'ok':''}" data-mk="${m.id}|${esc(x)}" data-t1="${+t1}"><div class="n">${esc(x)}${gone?`<small>已报废 ${fmt(sr.fixed_at)}${sr.result_note?'：'+esc(sr.result_note):''}</small>`:ok?`<small>已检查 ${fmt(t)} · ${esc(nameOf(B[m.id+'|'+x]))}</small>`:''}</div></div>`});
     const rr=R.filter(r=>r.model_id===m.id&&new Date(r.reported_at)>=t0&&new Date(r.reported_at)<t1).sort((a,b)=>new Date(a.reported_at)-new Date(b.reported_at));
-    if(rr.length)h+=`<div class="sub" style="margin-top:12px;font-weight:700">本月维修记录（${rr.length} 单）</div>`+rr.map(r=>`<div class="rc ${r.status==='done'?'dn':''}"><div class="n">${esc(r.serial)} · ${stLbl(r)}</div><div class="sub" style="color:inherit">${r.note?esc(r.note)+'<br>':''}提交 ${esc(nameOf(r.reported_by))} · ${fmt(r.reported_at)}${r.done_at?'<br>维修员处理完毕 '+esc(nameOf(r.done_by))+' · '+fmt(r.done_at):''}${r.result?'<br>结果：'+(r.result==='scrap'?'报废':'维修完毕')+(r.result_note?'：'+esc(r.result_note):''):''}${r.fixed_at?'<br>'+(r.result==='scrap'?'确认报废 ':'确认修好 ')+esc(nameOf(r.fixed_by))+' · '+fmt(r.fixed_at):''}</div></div>`).join('');
+    if(rr.length)h+=`<div class="sub" style="margin-top:12px;font-weight:700">本月维修记录（${rr.length} 单）</div>`+rr.map(r=>`<div class="rc ${r.status==='done'?'dn':''}"><div class="n">${esc(r.serial)} · ${stLbl(r)}</div><div class="sub" style="color:inherit">${r.note?esc(r.note)+'<br>':''}提交 ${esc(nameOf(r.reported_by))} · ${fmt(r.reported_at)}${r.done_at?'<br>维修员处理完毕 '+esc(nameOf(r.done_by))+' · '+fmt(r.done_at):''}${r.parts?'<br>坏零件：'+esc(r.parts):''}${r.result?'<br>结果：'+(r.result==='scrap'?'报废':'维修完毕')+(r.result_note?'：'+esc(r.result_note):''):''}${r.fixed_at?'<br>'+(r.result==='scrap'?'确认报废 ':'确认修好 ')+esc(nameOf(r.fixed_by))+' · '+fmt(r.fixed_at):''}</div></div>`).join('');
     h+='</div>'})});
    if(!ms.length)h+='<p class="sub">没有选择型号</p>';
   }else if(S.view==='rpt'){
@@ -399,7 +402,7 @@ function render(){
    {const v=qcVol();h+=`<div class="nm" style="margin-bottom:12px"><div style="display:flex;gap:10px"><div class="st" style="flex:1"><b>${v.mon}</b><span>本月 QC 数量</span></div><div class="st" style="flex:1"><b>${v.tot}</b><span>累计 QC 数量</span></div></div>${v.p.length?`<table class="qt"><tr><th>检查员</th><th>本月</th><th>累计</th></tr>${v.p.map(([w,k])=>`<tr><td>${esc(nameOf(w))}</td><td>${k.m}</td><td>${k.a}</td></tr>`).join('')}</table>`:''}</div>`}
    if(mgr)h+=`<button class="fab" data-a="new" aria-label="登记型号">+</button>`;
    if(mgr)h+=`<button class="ghost" data-a="expall" style="width:100%;margin-bottom:10px">导出总表（CSV）</button><button class="ghost" data-a="rpt" style="width:100%;margin-bottom:10px">月度报告（勾选型号，可打印 / 存 PDF）</button>`;{const n=R.filter(r=>!r.fixed_at).length;h+=`<div class="rc" data-a="reps" style="position:relative;cursor:pointer;display:flex;justify-content:space-between${n?'':';opacity:.7'}">${R.some(isMine)?'<span class="nw">新</span>':''}<b>待维修</b><span>${n} 台 ›</span></div>`;if(S.norep)h+='<p class="sub">维修功能还没启用：请先在 Supabase 运行新增的 SQL。</p>'}h+=`<div class="sub" style="margin-bottom:6px">${S.busy?'加载中…':M.length?'选择型号':'还没有型号'+(mgr?'，点右下角 + 登记':'，请联系 Manager 登记')}</div>`;
-   M.forEach((m,i)=>{const t=tot(m),d=done(m);h+=`<div class="mc" data-a="open" data-i="${i}"><div class="h"><span>${esc(m.name)}</span><span>${t?d+' / '+t:'未设序列号'}</span></div><div class="bar"><i style="width:${t?d/t*100:0}%"></i></div><div class="sub">登记日期 ${dd(m.created_at)}</div>${t?`<div class="sub">${m.from_no!=null?esc(m.prefix+pad(m.from_no,m.digits))+' 至 '+esc(m.prefix+pad(m.to_no,m.digits)):'仅补加序列号'}${(X[m.id]||[]).length?' + 补加 '+X[m.id].length+' 个':''}${nrep(m)?' · 待维修 '+nrep(m):''}</div>`:''}</div>`});
+   h+=tgCard(mgr);M.forEach((m,i)=>{const t=tot(m),d=done(m);h+=`<div class="mc" data-a="open" data-i="${i}"><div class="h"><span>${esc(m.name)}</span><span>${t?d+' / '+t:'未设序列号'}</span></div><div class="bar"><i style="width:${t?d/t*100:0}%"></i></div><div class="sub">登记日期 ${dd(m.created_at)}</div>${t?`<div class="sub">${m.from_no!=null?esc(m.prefix+pad(m.from_no,m.digits))+' 至 '+esc(m.prefix+pad(m.to_no,m.digits)):'仅补加序列号'}${(X[m.id]||[]).length?' + 补加 '+X[m.id].length+' 个':''}${nrep(m)?' · 待维修 '+nrep(m):''}</div>`:''}</div>`});
   }else{
    const m=M[S.mi],all=sers(m),d=done(m),c=C[m.id]||{};
    const stt=s=>RO[m.id+'|'+s]?'y':SC[m.id+'|'+s]?'s':c[s]?'g':'r';
@@ -416,7 +419,7 @@ function render(){
     else h+=`<div class="row" data-row="${e}"><div class="n">${e}</div><div class="bt"><button data-a="chk" data-s="${e}">已检查</button><button class="am" data-a="rep" data-s="${e}">需维修</button></div></div>`});
   }
  }
- if(S.modal==='repair'){const mm=M.find(x=>x.id===S.rep.mid)||{name:''};h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>标记需维修</h1><div class="sub">${esc(mm.name)} · ${esc(S.rep.serial)}</div><label>问题说明（可不填）</label><input id="f-note" placeholder="例如：外壳破裂、不通电" autocomplete="off"><label>照片（可不传，最多 3 张）</label><input id="f-photo" type="file" accept="image/*" multiple><div style="display:flex;gap:8px;margin-top:14px"><button class="ghost" data-a="cancel" style="flex:1">取消</button><button data-a="saverep" style="flex:1">确认需维修</button></div></div></div>`}else if(S.modal==='result'){const r0=R.find(x=>x.id===S.res.id)||{},sc=S.res.result==='scrap';h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>${sc?'报废':'维修完毕'}</h1><div class="sub">${esc(mn(r0.model_id))} · ${esc(r0.serial||'')}</div><label>${sc?'报废备注（写明原因和细节）':'维修备注（写明修了什么、换了哪些零件）'}</label><textarea id="f-rnote" rows="4" placeholder="${sc?'例如：电机烧毁，无法修复':'例如：更换碳刷和电源开关'}" style="width:100%;font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)"></textarea><div style="display:flex;gap:8px;margin-top:14px"><button class="ghost" data-a="cancel" style="flex:1">取消</button><button data-a="tres" class="${sc?'dg':''}" style="flex:1">${sc?'确认报废':'确认维修完毕'}</button></div></div></div>`
+ if(S.modal==='repair'){const mm=M.find(x=>x.id===S.rep.mid)||{name:''};h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>标记需维修</h1><div class="sub">${esc(mm.name)} · ${esc(S.rep.serial)}</div><label>问题说明（可不填）</label><input id="f-note" placeholder="例如：外壳破裂、不通电" autocomplete="off"><label>照片（可不传，最多 3 张）</label><input id="f-photo" type="file" accept="image/*" multiple><div style="display:flex;gap:8px;margin-top:14px"><button class="ghost" data-a="cancel" style="flex:1">取消</button><button data-a="saverep" style="flex:1">确认需维修</button></div></div></div>`}else if(S.modal==='result'){const r0=R.find(x=>x.id===S.res.id)||{},sc=S.res.result==='scrap';h+=`<div class="mask" data-a="cancel"><div class="sheet" data-stop><h1>${sc?'报废':'维修完毕'}</h1><div class="sub">${esc(mn(r0.model_id))} · ${esc(r0.serial||'')}</div><label>坏的零件（用逗号分开，数量写 x2）</label><input id="f-parts" list="pl" placeholder="例如：电池 x2, 开关" autocomplete="off"><datalist id="pl">${[...new Set(R.flatMap(r=>parts(r.parts).map(p=>p[0])))].map(p=>`<option value="${esc(p)}">`).join('')}</datalist><label>${sc?'报废备注（写明原因和细节）':'维修备注（写明修了什么、换了哪些零件）'}</label><textarea id="f-rnote" rows="4" placeholder="${sc?'例如：电机烧毁，无法修复':'例如：更换碳刷和电源开关'}" style="width:100%;font:inherit;padding:10px 12px;border-radius:8px;border:1px solid var(--bd);background:var(--card);color:var(--tx)"></textarea><div style="display:flex;gap:8px;margin-top:14px"><button class="ghost" data-a="cancel" style="flex:1">取消</button><button data-a="tres" class="${sc?'dg':''}" style="flex:1">${sc?'确认报废':'确认维修完毕'}</button></div></div></div>`
  }else if(S.modal==='ticket'){
   const r=R.find(x=>x.id===S.tid),mg=S.role==='manager';
   if(r){const st=r.status||'open',mine=mg||r.reported_by===S.uid;let bt='';
@@ -475,7 +478,7 @@ document.addEventListener('click',async e=>{
  else if(a==='tfin'){S.modal='result';S.res={id:S.tid,result:'fixed'}}
  else if(a==='tscrap'){S.modal='result';S.res={id:S.tid,result:'scrap'}}
  else if(a==='mscrap'){S.modal='result';S.res={id:S.tid,result:'scrap',mgr:true}}
- else if(a==='tres'){const note=val('f-rnote'),res=S.res;if(res.mgr){S.modal=null;return mgrScrap(res.id,note)}S.modal='ticket';return setStatus(res.id,{status:'review',result:res.result,result_note:note,done_by:S.uid,done_at:new Date().toISOString()},'working',res.result==='scrap'?'已标记报废，等待检查员确认':'维修完毕，等待检查员确认')}
+ else if(a==='tres'){const note=val('f-rnote'),pt=val('f-parts'),pp=pt?{parts:pt}:{},res=S.res;if(res.mgr){S.modal=null;return mgrScrap(res.id,note,pt)}S.modal='ticket';return setStatus(res.id,{status:'review',result:res.result,result_note:note,...pp,done_by:S.uid,done_at:new Date().toISOString()},'working',res.result==='scrap'?'已标记报废，等待检查员确认':'维修完毕，等待检查员确认')}
  else if(a==='addx')return addExtra();
  else if(a==='delx')return delExtra(el.dataset.s);
  else if(a==='tconf')return fixRepair(S.tid);
@@ -520,8 +523,53 @@ const KN={part:'缺配件',lost:'遗失'},kn=x=>KN[x&&x.kind]||KN.part;
 async function loadMissing(){
  try{const d=await all(()=>sb.from('qc_missing').select('*').order('created_at').order('serial'));MS={};d.forEach(r=>MS[r.model_id+'|'+r.serial]=r);msErr=false}catch(e){msErr=true}
 }
-const load0=load;load=async function(){await loadMissing();return load0.apply(this,arguments)};
-const render0=render;render=function(){render0.apply(this,arguments);decorate()};
+/* ===== 报废 / 坏零件统计 ===== */
+function parts(s){return String(s||'').split(/[,，、;；\n+]+/).map(x=>{x=x.trim();const a=x.match(/^(.*?)\s*[x×*＊]\s*(\d+)$/i);return a?[a[1].trim().toUpperCase(),+a[2]]:[x.toUpperCase(),1]}).filter(p=>p[0])}
+function dmg(ms,t0,t1){
+ const inP=v=>v&&(!t0||(new Date(v)>=t0&&new Date(v)<t1)),scrap=[],part=[];let st=0;
+ ms.forEach(m=>{const rs=R.filter(r=>r.model_id===m.id),n=new Set(rs.filter(r=>r.result==='scrap'&&inP(r.fixed_at)).map(r=>r.serial)).size,p={};
+  if(n){scrap.push([m.name,n]);st+=n}
+  rs.filter(r=>inP(r.done_at||r.fixed_at)).forEach(r=>parts(r.parts).forEach(([k,c])=>p[k]=(p[k]||0)+c));
+  Object.entries(p).sort((a,b)=>b[1]-a[1]).forEach(([k,c])=>part.push([m.name,k,c]))});
+ return{scrap,part,st}}
+function dmgBlock(ms,t0,t1){
+ const d=dmg(ms,t0,t1),row=(a,b)=>`<div class="sub" style="display:flex;justify-content:space-between;gap:12px"><span>${esc(a)}</span><b>${b}</b></div>`;
+ return `<div class="rsec"><div style="font-weight:700">本月报废（共 ${d.st} 台）</div>${d.scrap.map(([m,n])=>row(m,n+' 台')).join('')||'<div class="sub">没有报废</div>'}<div style="font-weight:700;margin-top:10px">本月坏零件</div>${d.part.map(([m,k,c])=>row(m+'：'+k,c+' 个')).join('')||'<div class="sub">没有零件记录</div>'}</div>`}
+
+/* ===== 每周目标 ===== */
+let TG=[],tgErr=false;
+function week(){const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(d.getDay()+6)%7);const e=new Date(d);e.setDate(e.getDate()+7);return{d,e,key:d.toLocaleDateString('sv')}}
+async function loadTargets(){const{data,error}=await sb.from('qc_targets').select('*').eq('week_start',week().key);tgErr=!!error;TG=data||[]}
+const tgDone=m=>{const{d,e}=week();return Object.entries(C[m.id]||{}).filter(([s,t])=>inRange(m,s)&&new Date(t)>=d&&new Date(t)<e).length};
+function tgCard(mgr){
+ const{d,e}=week(),L=TG.map(x=>[M.find(m=>String(m.id)===x.model_id),x.qty]).filter(a=>a[0]),l=new Date(e-1);
+ let h=`<div class="rc"><div style="display:flex;justify-content:space-between;align-items:center"><b>本周目标 ${d.getMonth()+1}/${d.getDate()}–${l.getMonth()+1}/${l.getDate()}</b>${mgr?'<button class="ghost" data-a="tgopen">设定目标</button>':''}</div>`;
+ if(tgErr)h+='<div class="sub">目标读取失败。第一次使用请先在 Supabase 运行新的 SQL。</div>';
+ else if(!L.length)h+='<div class="sub">这个星期还没有设定目标</div>';
+ L.forEach(([m,q])=>{const n=tgDone(m);h+=`<div style="margin-top:10px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(m.name)}</span><b>${n} / ${q}${n>=q?' ✓':''}</b></div><div class="bar"><i style="width:${Math.min(100,n/q*100)}%"></i></div></div>`});
+ return h+'</div>'}
+function tgSheet(){
+ if(!S.tg||S.role!=='manager')return'';
+ const m=M.find(x=>String(x.id)===S.tg.mid),of=id=>TG.find(x=>x.model_id===String(id));
+ let h='<div class="mask"><div class="sheet" style="max-height:90vh;overflow:auto"><h1>本周目标</h1>';
+ if(m)h+=`<div class="sub">${esc(m.name)}</div><label>这个星期要 QC 多少台</label><input id="f-tq" type="number" min="1" inputmode="numeric" value="${esc(S.tg.qty)}"><div style="display:flex;gap:8px;margin-top:14px"><button class="ghost" data-a="tgopen" style="flex:1">返回</button><button data-a="tgsave" style="flex:1">保存目标</button></div>${of(m.id)?'<button class="ghost" data-a="tgdel" style="width:100%;margin-top:8px">删除这个目标</button>':''}`;
+ else h+='<div class="sub">先选择型号</div>'+M.map(x=>`<button class="ghost" data-a="tgpick" data-id="${esc(x.id)}" style="width:100%;margin-top:8px;text-align:left">${esc(x.name)}　<small>未检查 ${tot(x)-done(x)}${of(x.id)?' · 目标 '+of(x.id).qty:''}</small></button>`).join('')+'<button data-a="tgclose" style="width:100%;margin-top:14px">完成</button>';
+ return h+'</div></div>'}
+document.addEventListener('input',e=>{if(e.target.id==='f-tq'&&S.tg)S.tg.qty=e.target.value});
+document.addEventListener('click',async e=>{
+ const el=e.target.closest('[data-a^="tg"]');if(!el)return;e.stopPropagation();
+ const a=el.dataset.a;
+ if(a==='tgopen')S.tg={mid:null,qty:''};
+ else if(a==='tgclose')S.tg=null;
+ else if(a==='tgpick'){const x=TG.find(t=>t.model_id===el.dataset.id);S.tg={mid:el.dataset.id,qty:x?x.qty:''}}
+ else{const key={week_start:week().key,model_id:S.tg.mid},q=Number(S.tg.qty);
+  if(a==='tgsave'&&!(Number.isInteger(q)&&q>0))return say('请输入大过 0 的整数');
+  const{error}=a==='tgsave'?await sb.from('qc_targets').upsert({...key,qty:q}):await sb.from('qc_targets').delete().match(key);
+  if(error)return say('保存失败：'+error.message);
+  await loadTargets();S.tg={mid:null,qty:''}}
+ render()},true);
+const load0=load;load=async function(){await loadMissing();await loadTargets();return load0.apply(this,arguments)};
+const render0=render;render=function(){render0.apply(this,arguments);decorate();document.getElementById('app').insertAdjacentHTML('beforeend',tgSheet())};
 function decorate(){
  const app=document.getElementById('app'),m=M[S.mi],model=S.view==='model'&&m;
  if(!model)S.mm=false;
